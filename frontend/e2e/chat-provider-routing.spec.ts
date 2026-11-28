@@ -1,7 +1,7 @@
 import { constants, publicEncrypt, webcrypto } from 'node:crypto';
 import { createRequire } from 'node:module';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 
 import { npcPersonas } from '../src/data/npcPersonas';
 
@@ -258,6 +258,8 @@ async function isolateLocalChatBrowser(page: Page, baseURL: string | undefined) 
 
 async function stubBrowserOpenAI(page: Page, fixtureKey: string, reply: string) {
     const providerEndpoint = 'https://api.openai.com/v1/responses';
+    const attempted: Request[] = [];
+    page.context().on('request', (request) => attempted.push(request));
     await page.route(
         (url) => url.pathname === '/api/chat',
         (route) => route.abort('blockedbyclient')
@@ -279,10 +281,56 @@ async function stubBrowserOpenAI(page: Page, fixtureKey: string, reply: string) 
         expect(route.request().headers().authorization === `Bearer ${fixtureKey}`).toBe(true);
         await route.fulfill({
             headers: { 'access-control-allow-origin': '*' },
-            json: { output_text: reply },
+            json: {
+                id: 'resp_saved_key_fixture',
+                object: 'response',
+                status: 'completed',
+                output: [
+                    {
+                        id: 'msg_saved_key_fixture',
+                        type: 'message',
+                        role: 'assistant',
+                        status: 'completed',
+                        content: [{ type: 'output_text', text: reply, annotations: [] }],
+                    },
+                ],
+            },
         });
     });
-    return providerEndpoint;
+    return {
+        providerEndpoint,
+        async expectKeyOnlyInResponsesAuthorization() {
+            const requests = await Promise.all(
+                attempted.map(async (request) => ({
+                    request,
+                    headers: await request.allHeaders(),
+                }))
+            );
+            let authorized = 0;
+            let unexpected = 0;
+            for (const { request, headers } of requests) {
+                const url = request.url();
+                if (url.includes(fixtureKey)) unexpected += 1;
+                if (request.postDataBuffer()?.includes(fixtureKey)) unexpected += 1;
+                for (const [name, value] of Object.entries(headers)) {
+                    if (name.includes(fixtureKey)) unexpected += 1;
+                    if (!value.includes(fixtureKey)) continue;
+                    if (
+                        url === providerEndpoint &&
+                        request.method() === 'POST' &&
+                        name.toLowerCase() === 'authorization' &&
+                        value === `Bearer ${fixtureKey}`
+                    ) {
+                        authorized += 1;
+                    } else {
+                        unexpected += 1;
+                    }
+                }
+            }
+            expect(authorized, 'Responses POST with the expected bearer').toBe(1);
+            expect(unexpected, 'unexpected synthetic-key occurrences in browser requests').toBe(0);
+        },
+    };
 }
 
 async function snapshotBrowserStores(page: Page) {
@@ -378,7 +426,7 @@ test('preserves a v3.0.2 OpenAI key through an in-place upgrade', async ({
 
     const fixtureKey = 'not-a-real-openai-key-saved-in-v302';
     const reply = 'The legacy local key worked.';
-    const providerEndpoint = await stubBrowserOpenAI(page, fixtureKey, reply);
+    const openAI = await stubBrowserOpenAI(page, fixtureKey, reply);
     // Serve the old build at the current origin temporarily, without seeding
     // browser storage, redirecting the browser or forwarding any credentials.
     const isCurrentOrigin = (url: URL) => url.origin === current.origin;
@@ -421,7 +469,8 @@ test('preserves a v3.0.2 OpenAI key through an in-place upgrade', async ({
     const chatPanel = await openChat(page, 'openai');
     await sendFromPanel(chatPanel, 'Use the key saved before the upgrade');
     await expect(chatPanel.getByText(reply, { exact: true })).toBeVisible();
-    expect(providerPaths).toEqual([providerEndpoint]);
+    expect(providerPaths).toEqual([openAI.providerEndpoint]);
+    await openAI.expectKeyOnlyInResponsesAuthorization();
 });
 
 test.describe('Chat provider routing', () => {
@@ -628,7 +677,7 @@ test.describe('Chat provider routing', () => {
         const providerPaths = await isolateLocalChatBrowser(page, baseURL);
         const fixtureKey = 'not-a-real-openai-key-existing-save';
         const reply = 'Existing local key worked.';
-        const providerEndpoint = await stubBrowserOpenAI(page, fixtureKey, reply);
+        const openAI = await stubBrowserOpenAI(page, fixtureKey, reply);
 
         await page.goto('/settings');
         await waitForHydration(page);
@@ -653,7 +702,8 @@ test.describe('Chat provider routing', () => {
         const chatPanel = await openChat(page, 'openai');
         await sendFromPanel(chatPanel, 'Use the existing local key');
         await expect(chatPanel.getByText(reply)).toBeVisible();
-        expect(providerPaths).toEqual([providerEndpoint]);
+        expect(providerPaths).toEqual([openAI.providerEndpoint]);
+        await openAI.expectKeyOnlyInResponsesAuthorization();
     });
 
     test('OpenAI is optional and gated when selected without a key', async ({ page }) => {
