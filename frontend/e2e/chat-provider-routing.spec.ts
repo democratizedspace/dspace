@@ -247,12 +247,42 @@ async function isolateLocalChatBrowser(page: Page, baseURL: string | undefined) 
         const url = new URL(request.url());
         if (
             ['token.place', 'staging.token.place', 'api.openai.com'].includes(url.hostname) ||
+            url.pathname === '/api/chat' ||
             url.pathname.startsWith('/api/v1/chat/')
         ) {
             providerPaths.push(`${url.origin}${url.pathname}`);
         }
     });
     return providerPaths;
+}
+
+async function stubBrowserOpenAI(page: Page, fixtureKey: string, reply: string) {
+    const providerEndpoint = 'https://api.openai.com/v1/responses';
+    await page.route(
+        (url) => url.pathname === '/api/chat',
+        (route) => route.abort('blockedbyclient')
+    );
+    await page.route(providerEndpoint, async (route) => {
+        if (route.request().method() === 'OPTIONS') {
+            await route.fulfill({
+                status: 204,
+                headers: {
+                    'access-control-allow-origin': '*',
+                    'access-control-allow-methods': 'POST',
+                    'access-control-allow-headers':
+                        route.request().headers()['access-control-request-headers'] ?? '',
+                },
+            });
+            return;
+        }
+        expect(route.request().method()).toBe('POST');
+        expect(route.request().headers().authorization === `Bearer ${fixtureKey}`).toBe(true);
+        await route.fulfill({
+            headers: { 'access-control-allow-origin': '*' },
+            json: { output_text: reply },
+        });
+    });
+    return providerEndpoint;
 }
 
 async function snapshotBrowserStores(page: Page) {
@@ -326,6 +356,73 @@ async function sendFromPanel(chatPanel: ReturnType<Page['locator']>, text: strin
     await chatPanel.getByRole('textbox').fill(text);
     await chatPanel.getByRole('button', { name: 'Send' }).click();
 }
+
+test('preserves a v3.0.2 OpenAI key through an in-place upgrade', async ({
+    page,
+    baseURL,
+    request: legacyAssets,
+}) => {
+    const legacyUrl = process.env.DSPACE_LEGACY_OPENAI_URL;
+    test.skip(!legacyUrl, 'Requires a loopback build of the pinned v3.0.2 source.');
+    const providerPaths = await isolateLocalChatBrowser(page, baseURL);
+    const legacy = new URL(legacyUrl!);
+    const current = new URL(baseURL!);
+    if (
+        !['127.0.0.1', 'localhost', '[::1]'].includes(legacy.hostname) ||
+        legacy.protocol !== 'http:' ||
+        legacy.href !== legacy.origin + '/' ||
+        legacy.origin === current.origin
+    ) {
+        throw new Error('The legacy build must use a different HTTP loopback origin.');
+    }
+
+    const fixtureKey = 'not-a-real-openai-key-saved-in-v302';
+    const reply = 'The legacy local key worked.';
+    const providerEndpoint = await stubBrowserOpenAI(page, fixtureKey, reply);
+    // Serve the old build at the current origin temporarily, without seeding
+    // browser storage, redirecting the browser or forwarding any credentials.
+    const isCurrentOrigin = (url: URL) => url.origin === current.origin;
+    await page.route(isCurrentOrigin, async (route) => {
+        const request = route.request();
+        const requested = new URL(request.url());
+        if (request.method() !== 'GET' || requested.pathname.startsWith('/api/')) {
+            await route.abort('blockedbyclient');
+            return;
+        }
+        const asset = new URL(legacy);
+        asset.pathname = requested.pathname;
+        asset.search = requested.search;
+        const response = await legacyAssets.get(asset.toString(), { maxRedirects: 0 });
+        try {
+            expect(response.ok()).toBe(true);
+            await route.fulfill({ response });
+        } finally {
+            await response.dispose();
+        }
+    });
+    await page.goto('/chat');
+    const oldForm = page.locator('form').filter({
+        has: page.getByRole('button', { name: 'Submit', exact: true }),
+    });
+    await oldForm.getByRole('textbox').fill(fixtureKey);
+    await oldForm.getByRole('button', { name: 'Submit', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Edit API Key', exact: true })).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit API Key', exact: true }).click();
+    await expect(oldForm.getByRole('textbox')).toHaveValue(fixtureKey);
+
+    await page.goto('about:blank');
+    await page.unroute(isCurrentOrigin);
+    await page.goto('/settings');
+    await waitForHydration(page);
+    await page.locator('input[name="chat-provider"][value="openai"]').check();
+    await expect(page.getByRole('status')).toHaveText('Chat provider saved: OpenAI.');
+    await expect(page.getByTestId('openai-key-status')).toHaveText('OpenAI API key configured.');
+    const chatPanel = await openChat(page, 'openai');
+    await sendFromPanel(chatPanel, 'Use the key saved before the upgrade');
+    await expect(chatPanel.getByText(reply, { exact: true })).toBeVisible();
+    expect(providerPaths).toEqual([providerEndpoint]);
+});
 
 test.describe('Chat provider routing', () => {
     test.beforeEach(async ({ page }) => {
@@ -531,22 +628,7 @@ test.describe('Chat provider routing', () => {
         const providerPaths = await isolateLocalChatBrowser(page, baseURL);
         const fixtureKey = 'not-a-real-openai-key-existing-save';
         const reply = 'Existing local key worked.';
-        await page.addInitScript(
-            ({ fixtureKey, reply }) => {
-                const browser = window as Window & { __DSpaceOpenAIClient?: unknown };
-                browser.__DSpaceOpenAIClient = function (options: { apiKey: string }) {
-                    return {
-                        responses: {
-                            create: async () => ({
-                                output_text:
-                                    options.apiKey === fixtureKey ? reply : 'Wrong fixture key.',
-                            }),
-                        },
-                    };
-                };
-            },
-            { fixtureKey, reply }
-        );
+        const providerEndpoint = await stubBrowserOpenAI(page, fixtureKey, reply);
 
         await page.goto('/settings');
         await waitForHydration(page);
@@ -571,7 +653,7 @@ test.describe('Chat provider routing', () => {
         const chatPanel = await openChat(page, 'openai');
         await sendFromPanel(chatPanel, 'Use the existing local key');
         await expect(chatPanel.getByText(reply)).toBeVisible();
-        expect(providerPaths).toEqual([]);
+        expect(providerPaths).toEqual([providerEndpoint]);
     });
 
     test('OpenAI is optional and gated when selected without a key', async ({ page }) => {
