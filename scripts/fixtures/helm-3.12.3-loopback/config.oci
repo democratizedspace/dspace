@@ -1,0 +1,1 @@
+{"name":"dspace","version":"3.1.3","description":"Helm chart for deploying the DSPACE application","apiVersion":"v2","appVersion":"3.1.0","annotations":{"org.opencontainers.image.revision":"95d2aae37cd649585baa7231e5bd830017c59f18","org.opencontainers.image.source":"https://github.com/democratizedspace/dspace","org.opencontainers.image.version":"3.1.0"},"type":"application"}
