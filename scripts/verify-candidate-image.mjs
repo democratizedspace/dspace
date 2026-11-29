@@ -463,6 +463,10 @@ const get=(path)=>fetch('http://127.0.0.1:8080'+path,{redirect:'error',signal:Ab
   for(const path of ['/config.json','/']){
     const r=await get(path);a.equal(r.status,200);await boundedBody(r,2_097_152);
   }
+  const docs=await get('/docs/dCarbon');
+  a.equal(docs.status,200);
+  const docsBody=await boundedBody(docs,2_097_152);
+  a.match(docsBody,/dCarbon represents the amount of carbon dioxide/i);
   console.log('ok');
 })().catch(()=>{process.exitCode=1;});`,
       75_000

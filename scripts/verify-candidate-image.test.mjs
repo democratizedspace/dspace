@@ -405,6 +405,55 @@ test('native runner uses only verified immutable child and constrained local con
   }
 });
 
+test('candidate HTTP smoke requires the bounded dCarbon SSR page', () => {
+  const marker = '<p>dCarbon represents the amount of carbon dioxide</p>';
+  for (const [scenario, status, body, size = body.length] of [
+    ['expected documentation', 200, marker],
+    ['missing route', 404, 'not found'],
+    ['generic page', 200, '<p>something else</p>'],
+    ['oversized response', 200, marker, 2_097_153],
+  ]) {
+    const d = mockDocker();
+    const run = (command, args, timeout) => {
+      const mocked = d.options.run(command, args, timeout);
+      if (args[1] !== 'exec' || !args.at(-1).includes('/healthz'))
+        return mocked;
+      const fakeFetch = `
+globalThis.fetch = async (url, options) => {
+  const path = new URL(url).pathname;
+  if (options.redirect !== 'error' || !(options.signal instanceof AbortSignal)) throw Error('unbounded fetch');
+  const values = {
+    '/healthz': [200, JSON.stringify({ status: 'ready', version: e.runtimeVersion, buildIdentity: { revision: e.sourceSha } })],
+    '/config.json': [200, '{}'],
+    '/': [200, '<p>Home</p>'],
+    '/docs/dCarbon': [${status}, ${JSON.stringify(body)}.padEnd(${size}, ' ')],
+  };
+  const [code, text] = values[path];
+  return new Response(text, { status: code });
+};`;
+      const result = spawnSync(process.execPath, ['--input-type=commonjs'], {
+        input: fakeFetch + '\n' + args.at(-1),
+        encoding: 'utf8',
+        timeout: 5_000,
+      });
+      assert.ifError(result.error);
+      if (result.status !== 0) throw Error('fixture HTTP probe failed');
+      return result.stdout.trim();
+    };
+    const checks = {};
+    const verify = () =>
+      verifyNativeImage(source, meta, proof, checks, { ...d.options, run });
+    if (scenario === 'expected documentation') {
+      verify();
+      assert.equal(checks.http, true);
+    } else {
+      assert.throws(verify, /^Error: HTTP_PROBE_FAILED$/, scenario);
+      assert.equal(checks.http, undefined);
+    }
+    assert.equal(checks.cleanup, true);
+  }
+});
+
 test('native ARM64 verifies its own immutable child and rejects an x64 runner', () => {
   const input = { ...source, arch: 'arm64' };
   const platformProof = {
