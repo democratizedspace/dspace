@@ -10,6 +10,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
     "verify", Path(__file__).with_name("verify-chat-smoke-export.py")
@@ -84,6 +85,21 @@ class VerifyTest(unittest.TestCase):
                 self.assertEqual(receipt["runnerConfigDigest"], docker["Id"])
                 self.assertNotEqual(receipt["runnerConfigDigest"], manifest["digest"])
                 self.assertEqual(receipt["exportArchiveDigest"], digest(self.path.read_bytes()))
+
+    def test_encoded_and_decoded_limits_are_independent(self):
+        docker, _ = fixture(self.path, "amd64", compressed=True)
+        _, receipt = verifier.verify(self.path, docker, "amd64", SOURCE)
+        expected = len(b"synthetic layer stream")
+        self.assertEqual(receipt["decodedLayerSizesBytes"], [expected])
+        with patch.object(verifier, "MAX_DECODED_LAYER", expected - 1):
+            with self.assertRaisesRegex(ValueError, "decoded layer 1 exceeds evidence size limit"):
+                verifier.verify(self.path, docker, "amd64", SOURCE)
+        with patch.object(verifier, "MAX_DECODED_IMAGE", expected - 1):
+            with self.assertRaisesRegex(ValueError, "decoded layer 1 exceeds evidence size limit"):
+                verifier.verify(self.path, docker, "amd64", SOURCE)
+        with patch.object(verifier, "MAX_ENCODED_LAYER", expected):
+            with self.assertRaisesRegex(ValueError, "tar member exceeds evidence size limit"):
+                verifier.verify(self.path, docker, "amd64", SOURCE)
 
     def test_wrong_image_revision_or_platform(self):
         docker, _ = fixture(self.path, "amd64")

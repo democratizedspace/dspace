@@ -13,7 +13,11 @@ SHA256 = re.compile(r"sha256:[0-9a-f]{64}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 MAX_ARCHIVE = 4 * 1024**3
 MAX_METADATA = 1024**2
-MAX_LAYER = 2 * 1024**3
+MAX_ENCODED_LAYER = 2 * 1024**3
+# Browser layers exceed 2 GiB when decoded on both native runners.
+# Keep compressed input and streamed decoder work independently bounded.
+MAX_DECODED_LAYER = 4 * 1024**3
+MAX_DECODED_IMAGE = 8 * 1024**3
 MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 CONFIG = "application/vnd.oci.image.config.v1+json"
 LAYER = "application/vnd.oci.image.layer.v1.tar"
@@ -24,14 +28,18 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def checksum(stream, limit):
+def checksum_and_size(stream, limit, kind):
     digest = hashlib.sha256()
     size = 0
     for chunk in iter(lambda: stream.read(1024**2), b""):
         size += len(chunk)
-        require(size <= limit, "stream exceeds evidence size limit")
+        require(size <= limit, f"{kind} exceeds evidence size limit ({limit} bytes)")
         digest.update(chunk)
-    return "sha256:" + digest.hexdigest()
+    return "sha256:" + digest.hexdigest(), size
+
+
+def checksum(stream, limit):
+    return checksum_and_size(stream, limit, "stream")[0]
 
 
 def verify(path, docker, arch, source):
@@ -101,13 +109,23 @@ def verify(path, docker, arch, source):
                 "root filesystem mismatch")
         gzip_types = {LAYER + "+gzip", "application/vnd.docker.image.rootfs.diff.tar.gzip"}
         plain_types = {LAYER, "application/vnd.docker.image.rootfs.diff.tar"}
-        for layer, diff_id in zip(layers, diff_ids):
-            name = descriptor_path(layer, plain_types | gzip_types, MAX_LAYER)
+        decoded_sizes = []
+        decoded_total = 0
+        for ordinal, (layer, diff_id) in enumerate(zip(layers, diff_ids), start=1):
+            name = descriptor_path(layer, plain_types | gzip_types, MAX_ENCODED_LAYER)
+            decoded_limit = min(MAX_DECODED_LAYER, MAX_DECODED_IMAGE - decoded_total)
             if layer["mediaType"] in gzip_types:
                 with archive.extractfile(members[name]) as stream, gzip.GzipFile(fileobj=stream) as data:
-                    require(checksum(data, MAX_LAYER) == diff_id, "layer DiffID mismatch")
+                    decoded_sha, decoded_size = checksum_and_size(
+                        data, decoded_limit, f"decoded layer {ordinal}"
+                    )
+                require(decoded_sha == diff_id, "layer DiffID mismatch")
             else:
+                decoded_size = layer["size"]
+                require(decoded_size <= decoded_limit, f"decoded layer {ordinal} exceeds evidence size limit")
                 require(layer["digest"] == diff_id, "layer DiffID mismatch")
+            decoded_sizes.append(decoded_size)
+            decoded_total += decoded_size
 
     with path.open("rb") as stream:
         archive_digest = checksum(stream, MAX_ARCHIVE)
@@ -119,6 +137,7 @@ def verify(path, docker, arch, source):
         "runnerConfigDigest": config_desc["digest"],
         "exportArchiveDigest": archive_digest,
         "rootfsDiffIds": diff_ids,
+        "decodedLayerSizesBytes": decoded_sizes,
     }
 
 
@@ -138,6 +157,8 @@ def main():
         json.dumps(receipt, indent=2) + "\n", encoding="utf-8"
     )
     print(receipt["runnerPlatformManifestDigest"])
+    sizes = receipt["decodedLayerSizesBytes"]
+    print(f"Decoded layer bytes: largest={max(sizes)} total={sum(sizes)}")
 
 
 if __name__ == "__main__":
