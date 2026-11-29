@@ -135,3 +135,14 @@ imports with Playwright `--list`, launches Chromium and renders an in-memory pag
 then verifies a missing-browser negative control fails at launch. CI is tooling
 evidence only; no staging requests or live inference occur.
 No release QA gate is closed by these mock tests.
+
+In a single build, BuildKit exports a temporary OCI layout archive and loads
+the same build result into the local Docker image store. Before either smoke
+check runs, the workflow verifies the exported platform manifest and its
+descriptors, source label, config ID, and ordered filesystem layer identities
+against the loaded image. Both checks run by that immutable local image ID.
+The attempt-specific artifact retains the raw platform manifest, separate
+manifest/config/archive digests, and the native check log, not the image
+archive. This is a local export manifest, not a GHCR or application image
+digest. Keep the native job links with the exact candidate record; a routine
+PR run does not prove a frozen candidate or staging result.
