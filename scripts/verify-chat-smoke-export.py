@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind an offline native smoke run to a Docker export's OCI descriptors."""
+"""Bind an offline native smoke run to a build export's OCI descriptors."""
 
 import argparse
 import gzip
@@ -46,7 +46,9 @@ def verify(path, docker, arch, source):
 
         def member(name, limit):
             entry = members.get(name)
-            require(entry and entry.isfile() and entry.size <= limit, "missing or invalid tar member")
+            require(entry is not None, f"missing tar member: {name}")
+            require(entry.isfile(), f"tar member is not a regular file: {name}")
+            require(entry.size <= limit, f"tar member exceeds evidence size limit: {name}")
             return entry
 
         def metadata(name):
@@ -75,7 +77,7 @@ def verify(path, docker, arch, source):
             require(platform["os"] == "linux" and platform["architecture"] == arch,
                     "descriptor platform mismatch")
 
-        # Docker exports can use Docker media types inside the OCI layout.
+        # The OCI layout can contain Docker media types.
         raw = metadata(descriptor_path(
             desc, {MANIFEST, "application/vnd.docker.distribution.manifest.v2+json"}, MAX_METADATA
         ))

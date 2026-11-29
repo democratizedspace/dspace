@@ -24,7 +24,7 @@ def digest(payload):
     return "sha256:" + hashlib.sha256(payload).hexdigest()
 
 
-def fixture(path, arch, *, compressed=False, tamper=False, duplicate=False):
+def fixture(path, arch, *, compressed=False, tamper=False, duplicate=False, missing_layer=False):
     files = {"oci-layout": b'{"imageLayoutVersion":"1.0.0"}'}
 
     def add(payload, media_type):
@@ -51,6 +51,8 @@ def fixture(path, arch, *, compressed=False, tamper=False, duplicate=False):
     if tamper:
         name = "blobs/sha256/" + layer["digest"][7:]
         files[name] = b"x" * layer["size"]
+    if missing_layer:
+        del files["blobs/sha256/" + layer["digest"][7:]]
     entries = list(files.items())
     if duplicate:
         entries.append(("index.json", files["index.json"]))
@@ -91,6 +93,11 @@ class VerifyTest(unittest.TestCase):
             verifier.verify(self.path, docker, "arm64", SOURCE)
         with self.assertRaisesRegex(ValueError, "not the tested"):
             verifier.verify(self.path, {**docker, "Id": digest(b"other")}, "amd64", SOURCE)
+
+    def test_missing_export_blob_rejected(self):
+        docker, _ = fixture(self.path, "amd64", missing_layer=True, compressed=True)
+        with self.assertRaisesRegex(ValueError, "missing tar member: blobs/sha256/"):
+            verifier.verify(self.path, docker, "amd64", SOURCE)
 
     def test_tampered_layer_and_duplicate_rejected(self):
         docker, _ = fixture(self.path, "amd64", tamper=True)

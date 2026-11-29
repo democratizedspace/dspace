@@ -32,13 +32,20 @@ jobs:
         run: |
           node --test scripts/run-container-chat-smoke.test.mjs
           python3 scripts/test-verify-chat-smoke-export.py
-      - name: Build dedicated smoke image locally (never push)
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build and export dedicated smoke image locally (never push)
         env:
           RUNNER_REVISION: ${{ github.event.pull_request.head.sha }}
-        run: >-
-          docker build -f containers/remote-chat-smoke/Dockerfile
-          --build-arg RUNNER_REVISION="$RUNNER_REVISION"
-          -t dspace-chat-smoke:ci .
+          DSPACE_SMOKE_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          # One build result, two local exporters. Engine's classic image save
+          # can retain compressed descriptors while exporting uncompressed blobs.
+          docker buildx build -f containers/remote-chat-smoke/Dockerfile \
+            --platform "linux/$DSPACE_SMOKE_ARCH" --provenance=false --sbom=false \
+            --build-arg RUNNER_REVISION="$RUNNER_REVISION" \
+            --output "type=oci,dest=$RUNNER_TEMP/chat-smoke-image.tar" \
+            --load -t dspace-chat-smoke:ci .
       - name: Native Chromium launch, suite load and missing-browser control (offline)
         env:
           RUNNER_REVISION: ${{ github.event.pull_request.head.sha }}
@@ -50,7 +57,6 @@ jobs:
           mkdir -p "$evidence"
           image_id=$(docker image inspect --format '{{.Id}}' dspace-chat-smoke:ci)
           docker image inspect "$image_id" > "$RUNNER_TEMP/chat-smoke-inspect.json"
-          docker image save --output "$RUNNER_TEMP/chat-smoke-image.tar" "$image_id"
           python3 scripts/verify-chat-smoke-export.py "$RUNNER_TEMP/chat-smoke-image.tar" \
             "$RUNNER_TEMP/chat-smoke-inspect.json" "$DSPACE_SMOKE_ARCH" "$RUNNER_REVISION" "$evidence"
           node scripts/check-container-chat-smoke.mjs "$image_id" | tee "$evidence/native-check.log"
