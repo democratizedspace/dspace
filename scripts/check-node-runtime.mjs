@@ -12,6 +12,11 @@ const read = (file) => readFileSync(resolve(root, file), 'utf8');
 const appNodeIndexDigest =
   'sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530';
 
+const smokeDockerfile = 'containers/remote-chat-smoke/Dockerfile';
+const smokeSelfCheck = 'containers/remote-chat-smoke/self-check.mjs';
+const smokeNodeDigest =
+  'sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54';
+
 export function checkNodeRuntime(files) {
   const version = files['.nvmrc'].trim();
   assert.equal(
@@ -27,6 +32,27 @@ export function checkNodeRuntime(files) {
   );
   assert.match(files.Dockerfile, /^FROM base AS runtime$/m);
   assert.equal((files.Dockerfile.match(/^FROM node:/gm) || []).length, 1);
+  const smoke = files[smokeDockerfile].split(/\r?\n/);
+  assert.ok(
+    smoke.includes(
+      `FROM node:${version}-bookworm-slim@${smokeNodeDigest} AS node-runtime`
+    ),
+    'Use the reviewed browser smoke Node base digest'
+  );
+  assert.equal(smoke.filter((line) => /^FROM node:/.test(line)).length, 1);
+  assert.ok(
+    smoke.includes(
+      'COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node'
+    )
+  );
+  assert.ok(
+    files[smokeDockerfile].includes(`process.versions.node !== '${version}'`)
+  );
+  assert.ok(
+    files[smokeSelfCheck].includes(
+      `assert.equal(process.versions.node, '${version}')`
+    )
+  );
   const pkg = JSON.parse(files['package.json']);
   const lock = JSON.parse(files['package-lock.json']);
   assert.equal(pkg.engines.node, '>=24.22.3 <25');
@@ -66,6 +92,8 @@ const files = Object.fromEntries(
   [
     '.nvmrc',
     'Dockerfile',
+    smokeDockerfile,
+    smokeSelfCheck,
     'package.json',
     'package-lock.json',
     'frontend/package.json',
@@ -81,6 +109,19 @@ for (const [file, from, to] of [
   ['Dockerfile', 'node:24.22.3', 'node:20'],
   ['Dockerfile', `@${appNodeIndexDigest}`, ''],
   ['Dockerfile', appNodeIndexDigest, `sha256:${'0'.repeat(64)}`],
+  [smokeDockerfile, 'node:24.22.3', 'node:20'],
+  [smokeDockerfile, smokeNodeDigest, `sha256:${'0'.repeat(64)}`],
+  [
+    smokeDockerfile,
+    'COPY --from=node-runtime /usr/local/bin/node',
+    'COPY --from=node-runtime /tmp/node',
+  ],
+  [smokeDockerfile, "process.versions.node !== '24.22.3'", 'false'],
+  [
+    smokeSelfCheck,
+    "assert.equal(process.versions.node, '24.22.3')",
+    'assert.ok(true)',
+  ],
   ['.nvmrc', '24.22.3', '24.22.2'],
   ['package-lock.json', '>=24.22.3 <25', '>=20 <22'],
   ['package.json', '>=24.22.3 <25', '>=24.22.1 <25'],
@@ -103,5 +144,5 @@ for (const [file, from, to] of [
   );
 }
 console.log(
-  'Node runtime/build/version pins and ten negative controls passed.'
+  'Node runtime/build/version pins and fifteen negative controls passed.'
 );
