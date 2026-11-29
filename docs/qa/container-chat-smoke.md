@@ -135,3 +135,12 @@ imports with Playwright `--list`, launches Chromium and renders an in-memory pag
 then verifies a missing-browser negative control fails at launch. CI is tooling
 evidence only; no staging requests or live inference occur.
 No release QA gate is closed by these mock tests.
+
+The native workflow also saves the exact local image ID to a temporary Docker
+archive. It verifies the OCI platform manifest and its descriptors, source
+label, config ID, and ordered filesystem layer identities against the image
+used for both checks. Its attempt-specific artifact retains the raw platform
+manifest, separate manifest/config/archive digests, and the native check log,
+not the image archive. This is a local export manifest, not a GHCR or
+application image digest. Keep the native job links with the exact candidate
+record; a routine PR run does not prove a frozen candidate or staging result.

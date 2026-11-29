@@ -29,7 +29,9 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Adapter regression tests
-        run: node --test scripts/run-container-chat-smoke.test.mjs
+        run: |
+          node --test scripts/run-container-chat-smoke.test.mjs
+          python3 scripts/test-verify-chat-smoke-export.py
       - name: Build dedicated smoke image locally (never push)
         env:
           RUNNER_REVISION: ${{ github.event.pull_request.head.sha }}
@@ -38,4 +40,23 @@ jobs:
           --build-arg RUNNER_REVISION="$RUNNER_REVISION"
           -t dspace-chat-smoke:ci .
       - name: Native Chromium launch, suite load and missing-browser control (offline)
-        run: node scripts/check-container-chat-smoke.mjs dspace-chat-smoke:ci
+        env:
+          RUNNER_REVISION: ${{ github.event.pull_request.head.sha }}
+          RUNNER_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/chat-smoke-evidence"
+          mkdir -p "$evidence"
+          image_id=$(docker image inspect --format '{{.Id}}' dspace-chat-smoke:ci)
+          docker image inspect "$image_id" > "$RUNNER_TEMP/chat-smoke-inspect.json"
+          docker image save --output "$RUNNER_TEMP/chat-smoke-image.tar" "$image_id"
+          python3 scripts/verify-chat-smoke-export.py "$RUNNER_TEMP/chat-smoke-image.tar" \
+            "$RUNNER_TEMP/chat-smoke-inspect.json" "$RUNNER_ARCH" "$RUNNER_REVISION" "$evidence"
+          node scripts/check-container-chat-smoke.mjs "$image_id" | tee "$evidence/native-check.log"
+      - name: Retain successful smoke-runner identity and runtime evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: chat-smoke-evidence-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/chat-smoke-evidence/
+          if-no-files-found: error
+          retention-days: 14
