@@ -42,7 +42,8 @@ jobs:
       - name: Native Chromium launch, suite load and missing-browser control (offline)
         env:
           RUNNER_REVISION: ${{ github.event.pull_request.head.sha }}
-          RUNNER_ARCH: ${{ matrix.arch }}
+          # GitHub reserves RUNNER_ARCH for its X64/ARM64 runner values.
+          DSPACE_SMOKE_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/chat-smoke-evidence"
@@ -51,7 +52,7 @@ jobs:
           docker image inspect "$image_id" > "$RUNNER_TEMP/chat-smoke-inspect.json"
           docker image save --output "$RUNNER_TEMP/chat-smoke-image.tar" "$image_id"
           python3 scripts/verify-chat-smoke-export.py "$RUNNER_TEMP/chat-smoke-image.tar" \
-            "$RUNNER_TEMP/chat-smoke-inspect.json" "$RUNNER_ARCH" "$RUNNER_REVISION" "$evidence"
+            "$RUNNER_TEMP/chat-smoke-inspect.json" "$DSPACE_SMOKE_ARCH" "$RUNNER_REVISION" "$evidence"
           node scripts/check-container-chat-smoke.mjs "$image_id" | tee "$evidence/native-check.log"
       - name: Retain successful smoke-runner identity and runtime evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
