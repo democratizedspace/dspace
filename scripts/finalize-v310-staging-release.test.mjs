@@ -129,6 +129,31 @@ test('DSPACE finalizer owns v3.1.0 release policy, not generic staging acceptanc
   assert.equal(called, 0);
 });
 
+test('matching OpenAI rollout and live proof cannot qualify for the release receipt', async () => {
+  const raw = encode({ ...rollout, expectedDefaultChatProvider: 'openai' });
+  const rolloutEvidenceDigest =
+    'sha256:' + createHash('sha256').update(raw).digest('hex');
+  const agreedOpenAi = {
+    rolloutEvidenceDigest,
+    runtimeVerification: { ...liveRuntime, defaultProvider: 'openai' },
+  };
+  assert.throws(() => acceptanceTemplate(raw), /must default to token-place/);
+  let reads = 0;
+  await assert.rejects(
+    finalizeStagingRelease(
+      raw,
+      encode({ ...acceptance, rolloutEvidenceDigest }),
+      () => {
+        reads++;
+        return agreedOpenAi;
+      },
+      now
+    ),
+    /must default to token-place/
+  );
+  assert.equal(reads, 0);
+});
+
 test('DSPACE receipt requires a fresh staging proof of unchanged exact rollout bytes', async () => {
   for (const invalid of [
     { rolloutEvidenceDigest: digest('9') },
@@ -136,6 +161,7 @@ test('DSPACE receipt requires a fresh staging proof of unchanged exact rollout b
       runtimeVerification: { ...liveRuntime, frontendSourceRevision: sha('d') },
     },
     { runtimeVerification: { ...liveRuntime, environment: 'prod' } },
+    { runtimeVerification: { ...liveRuntime, defaultProvider: 'openai' } },
     { runtimeVerification: { ...liveRuntime, journeys: [] } },
     {
       runtimeVerification: {
@@ -233,7 +259,9 @@ test('operator CLI runs only the pinned Sugarkube verifier and does not write fa
       if (process.env.MOCK_FAIL === 'command') process.exit(8);
       const digest = crypto.createHash('sha256').update(fs.readFileSync(args[1])).digest('hex');
       const bound = process.env.MOCK_FAIL === 'digest' ? '${digest('9')}' : 'sha256:' + digest;
-      process.stdout.write(JSON.stringify({rolloutEvidenceDigest:bound,runtimeVerification:${JSON.stringify(liveRuntime)}}));
+      const runtimeVerification = ${JSON.stringify(liveRuntime)};
+      if (process.env.MOCK_FAIL === 'openai') runtimeVerification.defaultProvider = 'openai';
+      process.stdout.write(JSON.stringify({ rolloutEvidenceDigest: bound, runtimeVerification }));
     `,
       { mode: 0o700 }
     );
@@ -293,6 +321,27 @@ test('operator CLI runs only the pinned Sugarkube verifier and does not write fa
       );
       assert.equal(existsSync(receiptPath), false);
     }
+    const openAi = encode({
+      ...rollout,
+      expectedDefaultChatProvider: 'openai',
+    });
+    writeFileSync(input, openAi);
+    writeFileSync(
+      qa,
+      encode({
+        ...acceptance,
+        rolloutEvidenceDigest:
+          'sha256:' + createHash('sha256').update(openAi).digest('hex'),
+      })
+    );
+    const rejected = run([...args, '--sugarkube-commit', commit], 'openai');
+    assert.notEqual(rejected.status, 0);
+    assert.match(rejected.stderr, /must default to token-place/);
+    assert.equal(existsSync(receiptPath), false);
+    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 2);
+    writeFileSync(input, rolloutBytes);
+    writeFileSync(qa, encode(acceptance));
+
     const result = run([...args, '--sugarkube-commit', commit]);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout.trim(), receiptPath);

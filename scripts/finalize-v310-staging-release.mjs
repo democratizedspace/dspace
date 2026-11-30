@@ -122,6 +122,10 @@ function readRollout(raw) {
       rollout.pods.length > 0,
     'A finalized bound Sugarkube rollout for DSPACE 3.1.0 is required'
   );
+  requireThat(
+    rollout.expectedDefaultChatProvider === 'token-place',
+    'DSPACE 3.1.0 staging must default to token-place'
+  );
   const platforms = ['linux/amd64', 'linux/arm64'];
   requireThat(
     exactKeys(rollout.imagePlatforms, platforms),
@@ -161,7 +165,7 @@ export function acceptanceTemplate(rolloutBytes) {
   };
 }
 
-function verifiedRuntime(value, pair, rollout) {
+function verifiedRuntime(value, pair) {
   requireThat(
     exactKeys(value, ['rolloutEvidenceDigest', 'runtimeVerification']) &&
       value.rolloutEvidenceDigest === pair.rolloutEvidenceDigest,
@@ -176,11 +180,10 @@ function verifiedRuntime(value, pair, rollout) {
     applicationVersion: '3.1.0',
     runtimeSourceRevision: pair.sourceRevision,
     frontendSourceRevision: pair.sourceRevision,
-    defaultProvider: rollout.expectedDefaultChatProvider,
+    defaultProvider: 'token-place',
   };
   requireThat(
-    ['token-place', 'openai'].includes(expected.defaultProvider) &&
-      exactKeys(proof, [...Object.keys(expected), 'journeys']) &&
+    exactKeys(proof, [...Object.keys(expected), 'journeys']) &&
       Object.entries(expected).every(([key, value]) => proof[key] === value),
     'Sugarkube live runtime proof does not match the staging release'
   );
@@ -248,7 +251,7 @@ export async function finalizeStagingRelease(
       }),
     'Owner-reviewed evidence is required for QA, observability, soak and rollback'
   );
-  verifiedRuntime(await liveVerify(), pair, rollout);
+  verifiedRuntime(await liveVerify(), pair);
   const receipt = {
     kind: RECEIPT_KIND,
     schemaVersion: 1,
