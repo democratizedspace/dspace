@@ -10,7 +10,8 @@ const SHA = /^[0-9a-f]{40}$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const SEMVER = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const REPOSITORY = 'futuroptimist/sugarkube';
-const RECEIPTS = 'deployment-evidence/dspace/staging/release-candidates';
+export const STAGING_RELEASE_RECEIPT_DIR =
+  'deployment-evidence/dspace/staging/release-candidates';
 const POINTER = 'DSPACE-Staging-Evidence-Commit:';
 const OWNER = 'futuroptimist';
 const MAX_RECEIPT_BYTES = 16 * 1024;
@@ -114,7 +115,7 @@ function authorizeEvent(release, event, eventName, actor, triggeringActor) {
   return evidenceCommit;
 }
 
-function validateTuple(tuple) {
+export function validateV310Tuple(tuple) {
   valid(tuple.sourceRevision, SHA, 'source revision');
   valid(tuple.imageIndexDigest, DIGEST, 'image index digest');
   valid(tuple.chartVersion, SEMVER, 'chart version');
@@ -195,8 +196,8 @@ export function compareStagingEvidence(receipt, expected) {
     required.every((key) => receipt.checks[key] === true),
     'Every staging check must pass'
   );
-  validateTuple(receipt);
-  validateTuple(expected);
+  validateV310Tuple(receipt);
+  validateV310Tuple(expected);
   for (const field of BOUND_FIELDS) {
     requireThat(
       receipt[field] === expected[field],
@@ -240,33 +241,37 @@ async function readGithub(endpoint, request = fetch) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-export async function fetchTrustedEvidence(
-  evidenceCommit,
-  sourceRevision,
-  request = fetch
-) {
-  valid(evidenceCommit, SHA, 'Sugarkube staging evidence commit');
-  valid(sourceRevision, SHA, 'source revision');
+export async function assertSugarkubeMainCommit(commit, request = fetch) {
+  valid(commit, SHA, 'Sugarkube commit');
   const branch = await readGithub('git/ref/heads/main', request);
   requireThat(
     branch.ref === 'refs/heads/main' && branch.object?.type === 'commit',
     'Invalid Sugarkube main ref'
   );
   const main = valid(branch.object.sha, SHA, 'Sugarkube main commit');
-  if (main !== evidenceCommit) {
+  if (main !== commit) {
     const comparison = await readGithub(
-      `compare/${evidenceCommit}...${main}?per_page=1`,
+      `compare/${commit}...${main}?per_page=1`,
       request
     );
     requireThat(
       comparison.status === 'ahead' &&
         comparison.behind_by === 0 &&
-        comparison.base_commit?.sha === evidenceCommit &&
-        comparison.merge_base_commit?.sha === evidenceCommit,
-      'Staging evidence commit is not on canonical Sugarkube main'
+        comparison.base_commit?.sha === commit &&
+        comparison.merge_base_commit?.sha === commit,
+      'Pinned commit is not on canonical Sugarkube main'
     );
   }
-  const path = `${RECEIPTS}/${sourceRevision}.json`;
+}
+
+export async function fetchTrustedEvidence(
+  evidenceCommit,
+  sourceRevision,
+  request = fetch
+) {
+  valid(sourceRevision, SHA, 'source revision');
+  await assertSugarkubeMainCommit(evidenceCommit, request);
+  const path = `${STAGING_RELEASE_RECEIPT_DIR}/${sourceRevision}.json`;
   const file = await readGithub(
     `contents/${path}?ref=${evidenceCommit}`,
     request
