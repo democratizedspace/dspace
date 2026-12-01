@@ -207,6 +207,15 @@ Required post-merge evidence for Refs #4727 and Refs #4730:
 
 ### November v3.1.0 candidate handoff (publication blocked)
 
+The notes below describe the historical blocker for the **semantic release**.
+They are not the staging procedure for the later immutable candidate. Use the
+[v3.1.0 immutable release path](v3.1.0-immutable-release-proposal.md) and
+[staging run sheet](../qa/v3.1-staging-run-sheet.md) for the current staging-only
+handoff. The [immutable staging recipe](https://github.com/futuroptimist/sugarkube/blob/a54e8ba67f0d5145409435b834c814898429dea3/docs/apps/dspace-immutable-staging.md)
+uses the verified OCI coordinates and native summary, not the traditional
+upstream manifest below. Only after staging QA can the DSPACE evidence tool produce
+the staging receipt used for the semantic release guard.
+
 Prepared application metadata is `3.1.0`, and source still names independent chart `3.1.3`.
 That chart coordinate is already published from source
 `2d2c4c7d384d5da270a94654a87c71a5bdfd0420` with OCI manifest digest
