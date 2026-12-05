@@ -555,11 +555,21 @@ describe('DSPACE application metrics', () => {
                             cipherkey: 'cipherkey',
                             iv: 'iv',
                             cancel_token: 'cancel-placeholder', // scan-secrets: ignore
+                            reservation_token: 'fixture-reservation', // scan-secrets: ignore
+                            request_deadline_epoch: 4102444800,
+                            requested_model: 'qwen3-8b-instruct',
+                            requested_context_tier: '8k-fast',
                         },
                     }),
                 }),
             });
             expect(authenticatedDispatch.status).toBe(200);
+            expect(relayBodies[1]).toMatchObject({
+                reservation_token: 'fixture-reservation', // scan-secrets: ignore
+                request_deadline_epoch: 4102444800,
+                requested_model: 'qwen3-8b-instruct',
+                requested_context_tier: '8k-fast',
+            });
             // Dispatch success: server issues a correlation token in a response header.
             // The token proves a server-observed dispatch happened for this session.
             lastCorrelationToken = authenticatedDispatch.headers.get('X-DSpace-Correlation-Token');

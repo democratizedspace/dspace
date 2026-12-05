@@ -1742,6 +1742,31 @@ ${ragExcerpt.repeat(4000)}`,
             type: 'malformed',
         });
         expect(getFetchCallByPath('/api/v1/relay/requests')).toBeUndefined();
+        const selected = getFetchCallByPath('/api/v1/relay/servers/next').body;
+        expect(getFetchCallByPath('/api/v1/relay/requests/cancel').body).toMatchObject({
+            client_public_key: selected.client_public_key,
+            request_id: selected.request_id,
+            cancel_token: selected.cancel_token,
+        });
+    });
+
+    test('releases reservation after failed dispatch without hiding the original error', async () => {
+        const relayFetch = makeRelayFetch();
+        global.fetch = jest.fn(async (url, init) => {
+            if (urlPathEndsWith(url, '/api/v1/relay/requests')) {
+                return new Response(JSON.stringify({ error: 'busy' }), { status: 429 });
+            }
+            return relayFetch(url, init);
+        });
+        await expect(TokenPlaceChatV2([{ role: 'user', content: 'hello' }])).rejects.toMatchObject({
+            status: 429,
+        });
+        const selected = getFetchCallByPath('/api/v1/relay/servers/next').body;
+        expect(getFetchCallByPath('/api/v1/relay/requests/cancel').body).toMatchObject({
+            client_public_key: selected.client_public_key,
+            request_id: selected.request_id,
+            cancel_token: selected.cancel_token,
+        });
     });
 
     test('requests estimated context tier, encrypts routing metadata, and records spillover diagnostics', async () => {

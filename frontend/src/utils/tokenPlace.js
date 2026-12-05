@@ -989,7 +989,7 @@ const cancelRelayRequest = async (baseUrl, body, cancelToken) => {
             { timeoutMs: RELAY_CANCEL_TIMEOUT_MS, timeoutError: createRelayTimeoutError() }
         );
     } catch {
-        // Best-effort timeout cleanup only; preserve the user-facing timeout error.
+        // Best-effort cleanup only; preserve the original user-facing error.
         return false;
     }
 };
@@ -1142,39 +1142,56 @@ const runRelayAttempt = async (baseUrl, messages, options = {}) => {
         request_id: requestId,
         cancel_token: cancelToken,
     };
-    const server = await selectTokenPlaceRelayServer(baseUrl, { ...options, reservationIdentity });
-    const envelope = {
-        protocol: RELAY_PROTOCOL,
-        version: RELAY_VERSION,
-        request_id: requestId,
-        client_public_key: clientKeys.publicKeyBase64,
-        api_v1_request: buildApiV1Request(messages, {
-            ...options,
-            selectedProfileId: server.selectedProfileId,
-        }),
-    };
-    const encrypted = await encryptTokenPlaceEnvelope(envelope, server.serverPublicKeyPem);
-    const dispatched = await dispatchTokenPlaceRelayRequest(
-        baseUrl,
-        {
-            server_public_key: server.server_public_key,
-            client_public_key: clientKeys.publicKeyBase64,
-            request_id: requestId,
+    let server;
+    let dispatched;
+    try {
+        server = await selectTokenPlaceRelayServer(baseUrl, { ...options, reservationIdentity });
+        const envelope = {
             protocol: RELAY_PROTOCOL,
             version: RELAY_VERSION,
-            ...encrypted,
-            cancel_token: cancelToken,
-            reservation_token: server.reservation_token, // scan-secrets: ignore
-            request_deadline_epoch: server.request_deadline_epoch,
-            requested_model: server.reservedModel,
-            requested_context_tier: options.contextTier,
-        },
-        options
-    );
+            request_id: requestId,
+            client_public_key: clientKeys.publicKeyBase64,
+            api_v1_request: buildApiV1Request(messages, {
+                ...options,
+                selectedProfileId: server.selectedProfileId,
+            }),
+        };
+        const encrypted = await encryptTokenPlaceEnvelope(envelope, server.serverPublicKeyPem);
+        dispatched = await dispatchTokenPlaceRelayRequest(
+            baseUrl,
+            {
+                server_public_key: server.server_public_key,
+                client_public_key: clientKeys.publicKeyBase64,
+                request_id: requestId,
+                protocol: RELAY_PROTOCOL,
+                version: RELAY_VERSION,
+                ...encrypted,
+                cancel_token: cancelToken,
+                reservation_token: server.reservation_token, // scan-secrets: ignore
+                request_deadline_epoch: server.request_deadline_epoch,
+                requested_model: server.reservedModel,
+                requested_context_tier: options.contextTier,
+            },
+            options
+        );
+    } catch (error) {
+        // A successful or ambiguous selection may have reserved a slot, even
+        // if validation, encryption, or dispatch did not complete.
+        if (
+            server ||
+            error?.type === 'malformed' ||
+            error?.type === 'network' ||
+            options.signal?.aborted
+        ) {
+            void cancelRelayRequest(baseUrl, reservationIdentity, cancelToken);
+        }
+        throw error;
+    }
     // Capture the relay correlation token issued by the server on a successful dispatch.
     // It is forwarded in the complete call so the server can record one terminal dChat outcome.
     const relayCorrelation = dispatched?._relayCorrelationToken || null; // scan-secrets: ignore
     if (dispatched?.accepted === false) {
+        void cancelRelayRequest(baseUrl, reservationIdentity, cancelToken);
         throw attachRelayCorrelation(
             createMalformedTokenPlaceResponseError('token.place relay rejected the request.'),
             relayCorrelation
