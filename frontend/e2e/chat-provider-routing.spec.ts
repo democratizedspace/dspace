@@ -128,10 +128,9 @@ async function routeTokenPlaceSuccess(
             method: route.request().method(),
             url: route.request().url(),
             headers: await route.request().allHeaders(),
-            body: {},
+            body: route.request().postDataJSON(),
         });
-        const requestedTier =
-            new URL(route.request().url()).searchParams.get('context_tier') || '8k-fast';
+        const requestedTier = route.request().postDataJSON()?.context_tier || '8k-fast';
         await route.fulfill({
             status: 200,
             contentType: 'application/json',
@@ -140,6 +139,8 @@ async function routeTokenPlaceSuccess(
                     serverKeyFormat === 'pem'
                         ? decodeClientPublicPem(serverKey.publicKeyBase64)
                         : serverKey.publicKeyBase64,
+                reservation_token: 'e2e-reservation-proof',
+                request_deadline_epoch: 4102444800,
                 context_tier: requestedTier,
                 selected_profile_id: `e2e-${requestedTier}`,
                 selected_model_support: ['qwen3-8b-instruct'],
@@ -576,10 +577,10 @@ test.describe('Chat provider routing', () => {
             'https://token.place/api/v1/relay/responses/retrieve',
         ]);
         expect(providerPaths).toEqual(requestUrls.map((url) => `${url.origin}${url.pathname}`));
-        expect([...requestUrls[0].searchParams.keys()].sort()).toEqual(['context_tier', 'model']);
-        expect(requestUrls[0].searchParams.get('context_tier')).toMatch(/^(8k-fast|64k-full)$/);
-        expect(requestUrls[0].searchParams.get('model')).toBe('qwen3-8b-instruct');
-        expect(requests[0].method).toBe('GET');
+        expect(requestUrls[0].search).toBe('');
+        expect(requests[0].body.context_tier).toMatch(/^(8k-fast|64k-full)$/);
+        expect(requests[0].body.model).toBe('qwen3-8b-instruct');
+        expect(requests[0].method).toBe('POST');
         const request = requests[1];
         expect(request.method).toBe('POST');
         expect(request.headers.authorization).toBeUndefined();
@@ -592,8 +593,14 @@ test.describe('Chat provider routing', () => {
             ciphertext: expect.any(String),
             cipherkey: expect.any(String),
             iv: expect.any(String),
-            cancel_token: expect.any(String),
+            cancel_token: requests[0].body.cancel_token,
+            reservation_token: 'e2e-reservation-proof',
+            request_deadline_epoch: 4102444800,
+            requested_context_tier: requests[0].body.context_tier,
+            requested_model: requests[0].body.model,
         });
+        expect(request.body.client_public_key).toBe(requests[0].body.client_public_key);
+        expect(request.body.request_id).toBe(requests[0].body.request_id);
         for (const exchange of requests) {
             expect(exchange.headers).not.toHaveProperty('authorization');
             expect(exchange.headers).not.toHaveProperty('cookie');
@@ -649,7 +656,7 @@ test.describe('Chat provider routing', () => {
         expect(`${selectionUrl.origin}${selectionUrl.pathname}`).toBe(
             'https://token.place/api/v1/relay/servers/next'
         );
-        expect(selectionUrl.searchParams.get('context_tier')).toMatch(/^(8k-fast|64k-full)$/);
+        expect(requests[0].body.context_tier).toMatch(/^(8k-fast|64k-full)$/);
         expect(requests[0].url).not.toContain('/api/api/v1/relay');
     });
 

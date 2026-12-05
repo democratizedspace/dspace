@@ -316,7 +316,7 @@ const readBoundedJson = async (request: Request): Promise<ChatRequestBody> => {
 };
 
 const TOKEN_PLACE_PAYLOAD_KEYS: Record<string, Set<string>> = {
-    select: new Set(['model', 'contextTier']),
+    select: new Set(['model', 'context_tier', 'client_public_key', 'request_id', 'cancel_token']),
     dispatch: new Set([
         'server_public_key',
         'client_public_key',
@@ -329,6 +329,10 @@ const TOKEN_PLACE_PAYLOAD_KEYS: Record<string, Set<string>> = {
         'iv',
         'auth_tag',
         'cancel_token',
+        'reservation_token',
+        'request_deadline_epoch',
+        'requested_model',
+        'requested_context_tier',
     ]),
     retrieve: new Set([
         'client_public_key',
@@ -369,6 +373,12 @@ const validateTokenPlaceRelayPayload = (operation: string, payload: unknown) => 
     }
     for (const key of Object.keys(payload)) {
         if (!allowedKeys.has(key) || TOKEN_PLACE_PROHIBITED_PAYLOAD_KEYS.has(key)) return false;
+    }
+    if (operation === 'select') {
+        const body = payload as Record<string, unknown>;
+        return ['model', 'context_tier', 'client_public_key', 'request_id', 'cancel_token'].every(
+            (key) => typeof body[key] === 'string' && (body[key] as string).trim().length > 0
+        );
     }
     if (operation === 'retrieve') {
         const body = payload as Record<string, unknown>;
@@ -473,22 +483,15 @@ const recordTokenPlaceRelay = async (
     try {
         const init: RequestInit = { signal };
         let url = baseUrl;
-        if (operation === 'select') {
-            const params = new URLSearchParams();
-            const body = payload as { model?: unknown; contextTier?: unknown };
-            if (typeof body?.model === 'string') params.set('model', body.model);
-            if (typeof body?.contextTier === 'string') params.set('context_tier', body.contextTier);
-            url += `/api/v1/relay/servers/next${params.toString() ? `?${params}` : ''}`;
-            init.method = 'GET';
-        } else {
-            url +=
-                operation === 'dispatch'
-                    ? '/api/v1/relay/requests'
-                    : '/api/v1/relay/responses/retrieve';
-            init.method = 'POST';
-            init.headers = { 'Content-Type': 'application/json' };
-            init.body = JSON.stringify(payload || {});
-        }
+        const paths: Record<string, string> = {
+            select: '/api/v1/relay/servers/next',
+            dispatch: '/api/v1/relay/requests',
+            retrieve: '/api/v1/relay/responses/retrieve',
+        };
+        url += paths[operation];
+        init.method = 'POST';
+        init.headers = { 'Content-Type': 'application/json' };
+        init.body = JSON.stringify(payload);
         let dispatchCorrelationToken: string | null = null; // scan-secrets: ignore
         if (operation === 'dispatch') {
             // Establish recoverable correlation state before the provider call. If the shared
@@ -520,6 +523,7 @@ const recordTokenPlaceRelay = async (
         );
         const responseHeaders = new Headers({
             'Content-Type': upstream.headers.get('content-type') || 'application/json',
+            'Cache-Control': 'no-store',
         });
         if (operation === 'dispatch' && upstream.ok && dispatchCorrelationToken) {
             responseHeaders.set('X-DSpace-Correlation-Token', dispatchCorrelationToken);
