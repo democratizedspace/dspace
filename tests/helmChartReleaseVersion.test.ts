@@ -102,7 +102,7 @@ describe('independent DSPACE application and chart coordinates', () => {
     }
   });
 
-  it('pins independent chart 3.1.4 to the intended application 3.1.0', () => {
+  it('pins independent chart 3.1.5 to the intended application 3.1.0', () => {
     const rootPackage = JSON.parse(read(repoRoot, 'package.json'));
     const frontendPackage = JSON.parse(read(repoRoot, 'frontend/package.json'));
     const lock = JSON.parse(read(repoRoot, 'package-lock.json'));
@@ -116,15 +116,15 @@ describe('independent DSPACE application and chart coordinates', () => {
     const values = parse(
       readFileSync(join(repoRoot, 'charts/dspace/values.yaml'), 'utf8')
     );
-    expect(chart.version).toBe('3.1.4');
+    expect(chart.version).toBe('3.1.5');
     expect(chart.appVersion).toBe('3.1.0');
     expect(values.image.tag).toBe('v3.1.0');
     expect(
       readFileSync(join(repoRoot, 'docs/apps/dspace.version'), 'utf8')
-    ).toMatch(/^3\.1\.4$/m);
+    ).toMatch(/^3\.1\.5$/m);
   });
 
-  it('accepts the chart-v3.1.4 release tag for the local chart coordinates', () => {
+  it('accepts the chart-v3.1.5 release tag for the local chart coordinates', () => {
     const result = spawnSync(
       process.execPath,
       [
@@ -133,13 +133,13 @@ describe('independent DSPACE application and chart coordinates', () => {
       ],
       {
         cwd: repoRoot,
-        env: { ...process.env, CHART_TAG: 'chart-v3.1.4', GITHUB_OUTPUT: '' },
+        env: { ...process.env, CHART_TAG: 'chart-v3.1.5', GITHUB_OUTPUT: '' },
         encoding: 'utf8',
       }
     );
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain('applicationVersion=3.1.0');
-    expect(result.stdout).toContain('chartVersion=3.1.4');
+    expect(result.stdout).toContain('chartVersion=3.1.5');
   });
 
   it('passes current repository coordinates and reports both groups', () =>
