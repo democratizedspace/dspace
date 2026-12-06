@@ -117,13 +117,14 @@ const installTokenPlaceStub = async (
             return;
         }
 
-        const requestedTier =
-            new URL(route.request().url()).searchParams.get('context_tier') || '8k-fast';
+        const requestedTier = route.request().postDataJSON()?.context_tier || '8k-fast';
         await route.fulfill({
             status: 200,
             contentType: 'application/json',
             body: JSON.stringify({
                 server_public_key: serverKey.publicKeyBase64,
+                reservation_token: 'e2e-reservation-proof',
+                request_deadline_epoch: 4102444800,
                 context_tier: requestedTier,
                 selected_profile_id: `e2e-${requestedTier}`,
                 selected_model_support: ['qwen3-8b-instruct'],

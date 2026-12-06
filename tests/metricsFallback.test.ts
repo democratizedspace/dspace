@@ -451,7 +451,13 @@ describe('DSPACE application metrics', () => {
                     body: JSON.stringify({
                         provider: 'tokenplace',
                         operation: 'select',
-                        payload: { model: 'open-model', contextTier: 'small' },
+                        payload: {
+                            model: 'open-model',
+                            context_tier: '8k-fast',
+                            client_public_key: 'fixture-client',
+                            request_id: 'fixture-request',
+                            cancel_token: 'fixture-cancel', // scan-secrets: ignore
+                        },
                     }),
                 }),
             });
@@ -505,12 +511,28 @@ describe('DSPACE application metrics', () => {
                     body: JSON.stringify({
                         provider: 'tokenplace',
                         operation: 'select',
-                        payload: { model: 'open-model', contextTier: 'small' },
+                        payload: {
+                            model: 'open-model',
+                            context_tier: '8k-fast',
+                            client_public_key: 'fixture-client',
+                            request_id: 'fixture-request',
+                            cancel_token: 'fixture-cancel', // scan-secrets: ignore
+                        },
                     }),
                 }),
             });
             expect(authenticatedRelay.status).toBe(200);
             expect(relayCalls).toHaveLength(1);
+            expect(new URL(relayCalls[0]).pathname).toBe('/api/v1/relay/servers/next');
+            expect(new URL(relayCalls[0]).search).toBe('');
+            expect(relayBodies[0]).toMatchObject({
+                model: 'open-model',
+                context_tier: '8k-fast',
+                client_public_key: 'fixture-client',
+                request_id: 'fixture-request',
+                cancel_token: 'fixture-cancel', // scan-secrets: ignore
+            });
+            expect(authenticatedRelay.headers.get('Cache-Control')).toBe('no-store');
 
             const authenticatedDispatch = await endpoint.POST({
                 request: new Request('http://dspace.local/api/chat', {
@@ -533,11 +555,21 @@ describe('DSPACE application metrics', () => {
                             cipherkey: 'cipherkey',
                             iv: 'iv',
                             cancel_token: 'cancel-placeholder', // scan-secrets: ignore
+                            reservation_token: 'fixture-reservation', // scan-secrets: ignore
+                            request_deadline_epoch: 4102444800,
+                            requested_model: 'qwen3-8b-instruct',
+                            requested_context_tier: '8k-fast',
                         },
                     }),
                 }),
             });
             expect(authenticatedDispatch.status).toBe(200);
+            expect(relayBodies[1]).toMatchObject({
+                reservation_token: 'fixture-reservation', // scan-secrets: ignore
+                request_deadline_epoch: 4102444800,
+                requested_model: 'qwen3-8b-instruct',
+                requested_context_tier: '8k-fast',
+            });
             // Dispatch success: server issues a correlation token in a response header.
             // The token proves a server-observed dispatch happened for this session.
             lastCorrelationToken = authenticatedDispatch.headers.get('X-DSpace-Correlation-Token');
@@ -974,7 +1006,16 @@ describe('DSPACE application metrics', () => {
             // select and retrieve use sub-op budget keys (contain :subop:), not :session: or :global:
             rateLimitCounts.clear();
             for (const [op, pl] of [
-                ['select', { model: 'open-model', contextTier: 'small' }] as const,
+                [
+                    'select',
+                    {
+                        model: 'open-model',
+                        context_tier: '8k-fast',
+                        client_public_key: 'fixture-client',
+                        request_id: 'fixture-request',
+                        cancel_token: 'fixture-cancel', // scan-secrets: ignore
+                    },
+                ] as const,
                 ['retrieve', {
                     client_public_key: 'client', request_id: 'req2',
                     retrieval_credential: 'fixture-proof',

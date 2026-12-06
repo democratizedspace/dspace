@@ -716,24 +716,51 @@ const relayContextWindowSatisfiesTier = (windowTokens, selectedTier, requestedTi
     );
 };
 
-export const selectTokenPlaceRelayServer = async (baseUrl, options = {}) => {
-    const params = new URLSearchParams();
-    if (options.model) params.set('model', options.model);
-    if (options.contextTier) params.set('context_tier', options.contextTier);
-    const suffix = params.toString() ? `?${params}` : '';
+export const selectTokenPlaceRelayServer = async (baseUrl, options) => {
+    const payload = {
+        model: options.model,
+        context_tier: options.contextTier,
+        ...options.reservationIdentity,
+    };
     const data = await fetchJson(
-        `${baseUrl}/api/v1/relay/servers/next${suffix}`,
-        { method: 'GET', signal: options.signal },
+        `${baseUrl}/api/v1/relay/servers/next`,
+        {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: options.signal,
+        },
         'token.place relay is unavailable.',
         'select',
-        { model: options.model, contextTier: options.contextTier },
+        payload,
         options
     );
+    const reservationToken = data?.reservation_token; // scan-secrets: ignore
+    const deadline = data?.request_deadline_epoch;
+    if (
+        typeof reservationToken !== 'string' ||
+        !reservationToken.trim() ||
+        !Number.isFinite(deadline) ||
+        deadline <= 0
+    ) {
+        throw createMalformedTokenPlaceResponseError(
+            'Malformed token.place selection: missing or invalid reservation.'
+        );
+    }
+    if (
+        data.requested_context_tier !== undefined &&
+        data.requested_context_tier !== options.contextTier
+    ) {
+        throw createMalformedTokenPlaceResponseError(
+            'token.place relay reserved an incompatible context tier.'
+        );
+    }
     const rawKey = data?.server_public_key || data?.serverPublicKey || data?.public_key;
     if (!rawKey)
         throw createMalformedTokenPlaceResponseError('No token.place compute node is available.');
     const normalized = normalizeTokenPlacePublicKey(rawKey);
     const selectedTier = getRelaySelectedContextTier(data);
+    const effectiveModel = getRelayEffectiveModel(data, options.model);
     if (options.contextTier) {
         // Missing selected tier metadata fails safely before dispatch rather than
         // silently degrading to an unvalidated compute node.
@@ -754,7 +781,6 @@ export const selectTokenPlaceRelayServer = async (baseUrl, options = {}) => {
                 'token.place relay selected incompatible context window metadata.'
             );
         }
-        const effectiveModel = getRelayEffectiveModel(data, options.model);
         const selectedModelSupport = getRelaySelectedModelSupport(data);
         if (!relayModelSupportIncludes(selectedModelSupport, effectiveModel)) {
             throw createMalformedTokenPlaceResponseError(
@@ -767,6 +793,7 @@ export const selectTokenPlaceRelayServer = async (baseUrl, options = {}) => {
         server_public_key: normalized.base64,
         serverPublicKeyPem: normalized.pem,
         selectedContextTier: selectedTier,
+        reservedModel: effectiveModel,
         selectedProfileId: getRelayProfileEcho(data),
         spillover: Boolean(
             options.contextTier && selectedTier && selectedTier !== options.contextTier
@@ -962,7 +989,7 @@ const cancelRelayRequest = async (baseUrl, body, cancelToken) => {
             { timeoutMs: RELAY_CANCEL_TIMEOUT_MS, timeoutError: createRelayTimeoutError() }
         );
     } catch {
-        // Best-effort timeout cleanup only; preserve the user-facing timeout error.
+        // Best-effort cleanup only; preserve the original user-facing error.
         return false;
     }
 };
@@ -1107,38 +1134,64 @@ const attachRelayCorrelation = (error, relayCorrelation) => {
     return error;
 };
 const runRelayAttempt = async (baseUrl, messages, options = {}) => {
-    const server = await selectTokenPlaceRelayServer(baseUrl, options);
     const clientKeys = options.clientKeys || (await generateTokenPlaceClientKeypair());
     const requestId = options.requestId || randomBase64Url();
     const cancelToken = options.cancelToken || randomBase64Url();
-    const envelope = {
-        protocol: RELAY_PROTOCOL,
-        version: RELAY_VERSION,
-        request_id: requestId,
+    const reservationIdentity = {
         client_public_key: clientKeys.publicKeyBase64,
-        api_v1_request: buildApiV1Request(messages, {
-            ...options,
-            selectedProfileId: server.selectedProfileId,
-        }),
+        request_id: requestId,
+        cancel_token: cancelToken,
     };
-    const encrypted = await encryptTokenPlaceEnvelope(envelope, server.serverPublicKeyPem);
-    const dispatched = await dispatchTokenPlaceRelayRequest(
-        baseUrl,
-        {
-            server_public_key: server.server_public_key,
-            client_public_key: clientKeys.publicKeyBase64,
-            request_id: requestId,
+    let server;
+    let dispatched;
+    try {
+        server = await selectTokenPlaceRelayServer(baseUrl, { ...options, reservationIdentity });
+        const envelope = {
             protocol: RELAY_PROTOCOL,
             version: RELAY_VERSION,
-            ...encrypted,
-            cancel_token: cancelToken,
-        },
-        options
-    );
+            request_id: requestId,
+            client_public_key: clientKeys.publicKeyBase64,
+            api_v1_request: buildApiV1Request(messages, {
+                ...options,
+                selectedProfileId: server.selectedProfileId,
+            }),
+        };
+        const encrypted = await encryptTokenPlaceEnvelope(envelope, server.serverPublicKeyPem);
+        dispatched = await dispatchTokenPlaceRelayRequest(
+            baseUrl,
+            {
+                server_public_key: server.server_public_key,
+                client_public_key: clientKeys.publicKeyBase64,
+                request_id: requestId,
+                protocol: RELAY_PROTOCOL,
+                version: RELAY_VERSION,
+                ...encrypted,
+                cancel_token: cancelToken,
+                reservation_token: server.reservation_token, // scan-secrets: ignore
+                request_deadline_epoch: server.request_deadline_epoch,
+                requested_model: server.reservedModel,
+                requested_context_tier: options.contextTier,
+            },
+            options
+        );
+    } catch (error) {
+        // A successful or ambiguous selection may have reserved a slot, even
+        // if validation, encryption, or dispatch did not complete.
+        if (
+            server ||
+            error?.type === 'malformed' ||
+            error?.type === 'network' ||
+            options.signal?.aborted
+        ) {
+            void cancelRelayRequest(baseUrl, reservationIdentity, cancelToken);
+        }
+        throw error;
+    }
     // Capture the relay correlation token issued by the server on a successful dispatch.
     // It is forwarded in the complete call so the server can record one terminal dChat outcome.
     const relayCorrelation = dispatched?._relayCorrelationToken || null; // scan-secrets: ignore
     if (dispatched?.accepted === false) {
+        void cancelRelayRequest(baseUrl, reservationIdentity, cancelToken);
         throw attachRelayCorrelation(
             createMalformedTokenPlaceResponseError('token.place relay rejected the request.'),
             relayCorrelation

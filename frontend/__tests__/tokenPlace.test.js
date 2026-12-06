@@ -55,7 +55,7 @@ const makeRelayFetch = ({
     serverFailureOnce = false,
     accepted = true,
     omitSelectedTier = false,
-    selectedTier = ({ url }) => new URL(url).searchParams.get('context_tier') || '8k-fast',
+    selectedTier = ({ selection }) => selection.context_tier || '8k-fast',
     selectedWindowTokens,
     selectedModelSupport,
     omitSelectedModelSupport = false,
@@ -73,6 +73,7 @@ const makeRelayFetch = ({
     return jest.fn(async (url, init = {}) => {
         if (urlPathEndsWith(url, '/api/v1/relay/servers/next')) {
             selectionCount += 1;
+            const selection = JSON.parse(init.body);
             const key =
                 serverFailureOnce &&
                 fetch.mock.calls.filter(([calledUrl]) =>
@@ -83,7 +84,7 @@ const makeRelayFetch = ({
             const tier = omitSelectedTier
                 ? undefined
                 : typeof selectedTier === 'function'
-                  ? selectedTier({ url, selectionCount })
+                  ? selectedTier({ selection, selectionCount })
                   : selectedTier;
             return {
                 ok: true,
@@ -91,6 +92,8 @@ const makeRelayFetch = ({
                 json: () =>
                     Promise.resolve({
                         server_public_key: key.publicKeyBase64,
+                        reservation_token: `fixture-reservation-${selectionCount}`,
+                        request_deadline_epoch: 4102444800,
                         ...(tier ? { context_tier: tier } : {}),
                         ...(selectedWindowTokens
                             ? { selected_context_window_tokens: selectedWindowTokens }
@@ -98,9 +101,7 @@ const makeRelayFetch = ({
                         ...(omitSelectedModelSupport
                             ? {}
                             : {
-                                  selected_model_support: selectedModelSupport ?? [
-                                      new URL(url).searchParams.get('model'),
-                                  ],
+                                  selected_model_support: selectedModelSupport ?? [selection.model],
                               }),
                         ...(requestedModel !== undefined
                             ? { requested_model: requestedModel }
@@ -235,7 +236,7 @@ describe('token.place API v1 client', () => {
 
     test('fresh/default state uses token.place relay E2EE routes', async () => {
         await tokenPlaceChat([{ role: 'user', content: 'hello' }]);
-        expect(getFetchCallByPath('/api/v1/relay/servers/next')?.init.method).toBe('GET');
+        expect(getFetchCallByPath('/api/v1/relay/servers/next')?.init.method).toBe('POST');
         expect(getFetchCallByPath('/api/v1/relay/requests')?.init.method).toBe('POST');
         expect(getFetchCallByPath('/api/v1/relay/responses/retrieve')?.init.method).toBe('POST');
         expect(
@@ -1676,6 +1677,8 @@ ${ragExcerpt.repeat(4000)}`,
                     json: () =>
                         Promise.resolve({
                             server_public_key: relayServerKeys[0].publicKeyBase64,
+                            reservation_token: 'fixture-reservation',
+                            request_deadline_epoch: 4102444800,
                             context_tier: '8k-fast',
                         }),
                 };
@@ -1729,13 +1732,63 @@ ${ragExcerpt.repeat(4000)}`,
         expect(thrownError?.correlationToken).toBe('dispatch-correlation-2');
     });
 
+    test.each([
+        { reservation_token: undefined },
+        { request_deadline_epoch: null },
+        { requested_context_tier: '64k-full' },
+    ])('rejects invalid reservation data before dispatch %#', async (extraSelectionData) => {
+        global.fetch = makeRelayFetch({ extraSelectionData });
+        await expect(TokenPlaceChatV2([{ role: 'user', content: 'hello' }])).rejects.toMatchObject({
+            type: 'malformed',
+        });
+        expect(getFetchCallByPath('/api/v1/relay/requests')).toBeUndefined();
+        const selected = getFetchCallByPath('/api/v1/relay/servers/next').body;
+        expect(getFetchCallByPath('/api/v1/relay/requests/cancel').body).toMatchObject({
+            client_public_key: selected.client_public_key,
+            request_id: selected.request_id,
+            cancel_token: selected.cancel_token,
+        });
+    });
+
+    test('releases reservation after failed dispatch without hiding the original error', async () => {
+        const relayFetch = makeRelayFetch();
+        global.fetch = jest.fn(async (url, init) => {
+            if (urlPathEndsWith(url, '/api/v1/relay/requests')) {
+                return new Response(JSON.stringify({ error: 'busy' }), { status: 429 });
+            }
+            return relayFetch(url, init);
+        });
+        await expect(TokenPlaceChatV2([{ role: 'user', content: 'hello' }])).rejects.toMatchObject({
+            status: 429,
+        });
+        const selected = getFetchCallByPath('/api/v1/relay/servers/next').body;
+        expect(getFetchCallByPath('/api/v1/relay/requests/cancel').body).toMatchObject({
+            client_public_key: selected.client_public_key,
+            request_id: selected.request_id,
+            cancel_token: selected.cancel_token,
+        });
+    });
+
     test('requests estimated context tier, encrypts routing metadata, and records spillover diagnostics', async () => {
         global.fetch = makeRelayFetch();
         await TokenPlaceChatV2([{ role: 'user', content: 'hello' }]);
 
-        const selectionUrl = new URL(getFetchCallByPath('/api/v1/relay/servers/next').url);
-        expect(selectionUrl.searchParams.get('model')).toBe('qwen3-8b-instruct');
-        expect(selectionUrl.searchParams.get('context_tier')).toBe('8k-fast');
+        const selection = getFetchCallByPath('/api/v1/relay/servers/next');
+        const dispatch = getFetchCallByPath('/api/v1/relay/requests');
+        expect(new URL(selection.url).search).toBe('');
+        expect(selection.body).toEqual({
+            model: 'qwen3-8b-instruct',
+            context_tier: '8k-fast',
+            client_public_key: dispatch.body.client_public_key,
+            request_id: dispatch.body.request_id,
+            cancel_token: dispatch.body.cancel_token,
+        });
+        expect(dispatch.body).toMatchObject({
+            requested_model: 'qwen3-8b-instruct',
+            requested_context_tier: '8k-fast',
+            reservation_token: 'fixture-reservation-1',
+            request_deadline_epoch: 4102444800,
+        });
 
         const encryptedRequest = await decryptFirstRelayRequest();
         expect(encryptedRequest.api_v1_request.routing).toMatchObject({
@@ -1777,8 +1830,8 @@ ${ragExcerpt.repeat(4000)}`,
         });
 
         const selectionCall = getFetchCallByPath('/api/v1/relay/servers/next');
-        expect(new URL(selectionCall.url).searchParams.get('model')).toBe('llama-3.1-8b-instruct');
-        expect(new URL(selectionCall.url).searchParams.get('context_tier')).toBe('8k-fast');
+        expect(selectionCall.body.model).toBe('llama-3.1-8b-instruct');
+        expect(selectionCall.body.context_tier).toBe('8k-fast');
         const selectionBody = await fetch.mock.results[0].value.then((response) => response.json());
         expect(selectionBody).not.toHaveProperty('context_tier');
         expect(selectionBody).toMatchObject({
@@ -1980,7 +2033,7 @@ ${ragExcerpt.repeat(4000)}`,
 
         const selections = fetch.mock.calls
             .filter(([url]) => urlPathEndsWith(url, '/api/v1/relay/servers/next'))
-            .map(([url]) => new URL(url).searchParams.get('context_tier'));
+            .map(([, init]) => JSON.parse(init.body).context_tier);
         expect(selections).toEqual(['8k-fast', '64k-full']);
         const requestBodies = fetch.mock.calls
             .filter(([url]) => urlPathEndsWith(url, '/api/v1/relay/requests'))
@@ -2035,7 +2088,7 @@ ${ragExcerpt.repeat(4000)}`,
 
         const selections = fetch.mock.calls
             .filter(([url]) => urlPathEndsWith(url, '/api/v1/relay/servers/next'))
-            .map(([url]) => new URL(url).searchParams.get('context_tier'));
+            .map(([, init]) => JSON.parse(init.body).context_tier);
         expect(selections).toEqual(['8k-fast', '64k-full', '64k-full']);
     });
 
@@ -2082,6 +2135,8 @@ ${ragExcerpt.repeat(4000)}`,
                     json: () =>
                         Promise.resolve({
                             server_public_key: relayServerKeys[0].publicKeyBase64,
+                            reservation_token: 'fixture-reservation',
+                            request_deadline_epoch: 4102444800,
                             context_tier: '8k-fast',
                             selected_profile_id: 'test-8k',
                             selected_model_support: ['qwen3-8b-instruct'],

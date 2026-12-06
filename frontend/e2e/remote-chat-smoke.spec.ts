@@ -233,6 +233,7 @@ async function installSuccessfulRelay(
     };
     await installProviderDenyRules(page);
 
+    let selection: Record<string, string> | undefined;
     const handle = async (
         route: Parameters<Parameters<Page['route']>[1]>[0],
         operation: string,
@@ -248,7 +249,17 @@ async function installSuccessfulRelay(
             (name) => name === 'authorization' || name.includes('api-key')
         );
         if (operation === 'select') {
-            const model = payload.model || new URL(request.url()).searchParams.get('model');
+            if (
+                request.method() !== 'POST' ||
+                new URL(request.url()).search ||
+                !payload.client_public_key ||
+                !payload.request_id ||
+                !payload.cancel_token
+            ) {
+                throw new Error('routing/configuration: token.place reservation identity missing');
+            }
+            selection = payload;
+            const model = payload.model;
             if (model !== requestedModel)
                 throw new Error('routing/configuration: token.place model drift');
             await route.fulfill({
@@ -256,9 +267,9 @@ async function installSuccessfulRelay(
                 contentType: 'application/json',
                 body: JSON.stringify({
                     server_public_key: key.publicKey,
-                    context_tier:
-                        payload.contextTier ||
-                        new URL(request.url()).searchParams.get('context_tier'),
+                    context_tier: payload.context_tier,
+                    reservation_token: 'smoke-reservation-proof',
+                    request_deadline_epoch: 4102444800,
                     selected_profile_id: 'dspace-smoke',
                     requested_model: requestedModel,
                     resolved_model: resolvedModel,
@@ -266,6 +277,18 @@ async function installSuccessfulRelay(
                 }),
             });
         } else if (operation === 'dispatch') {
+            if (
+                !selection ||
+                payload.client_public_key !== selection.client_public_key ||
+                payload.request_id !== selection.request_id ||
+                payload.cancel_token !== selection.cancel_token ||
+                payload.reservation_token !== 'smoke-reservation-proof' ||
+                Number(payload.request_deadline_epoch) !== 4102444800 ||
+                payload.requested_model !== resolvedModel ||
+                payload.requested_context_tier !== selection.context_tier
+            ) {
+                throw new Error('routing/configuration: token.place reservation handoff mismatch');
+            }
             evidence.dispatchModelMatches = await decryptDispatch(
                 payload,
                 key.privateKey,
@@ -310,13 +333,9 @@ async function installSuccessfulRelay(
         }
     };
 
-    await page.route(`${expectedOrigin}/api/v1/relay/servers/next**`, (route) => {
-        const url = new URL(route.request().url());
-        return handle(route, 'select', {
-            model: url.searchParams.get('model') || '',
-            contextTier: url.searchParams.get('context_tier') || '',
-        });
-    });
+    await page.route(`${expectedOrigin}/api/v1/relay/servers/next**`, (route) =>
+        handle(route, 'select', route.request().postDataJSON())
+    );
     await page.route(`${expectedOrigin}/api/v1/relay/requests`, (route) =>
         handle(route, 'dispatch', JSON.parse(route.request().postData() || '{}'))
     );

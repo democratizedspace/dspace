@@ -1,0 +1,17 @@
+{
+  "id": "2026-12-05-staging-chat-reservation-mismatch",
+  "date": "2026-12-05",
+  "severity": "minimal",
+  "status": "Open",
+  "component": "DSPACE staging Chat with the token.place API v1 relay",
+  "impact": "A staging release check returned HTTP 409 before inference. No production impact was observed.",
+  "rootCause": "The token.place relay began reselecting on submission when no reservation was supplied. The unchanged DSPACE selection flow discovers a node before creating the request identity and submits without a reservation. Source inspection explains the observed rejection; the exact relay state at failure was not captured.",
+  "resolution": "Pending. Carry one reservation through encrypted submission and verify a real Chat request after the approved staging rollout.",
+  "references": [
+    "https://github.com/democratizedspace/dspace/commit/0f8fb8d51d0f6ec96a08fcf6da246a8cbd0279ee",
+    "https://github.com/futuroptimist/token.place/pull/1708",
+    "https://github.com/democratizedspace/dspace/pull/4849",
+    "docs/qa/v3.1-staging-run-sheet.md"
+  ],
+  "longForm": "outages/2026-12-05-staging-chat-reservation-mismatch.md"
+}
