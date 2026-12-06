@@ -1,42 +1,116 @@
 {
     "id": "energy/dWatt-1e8",
     "title": "Store a Colossal 100,000,000 dWatt",
-    "description": "Prove your dedication by collecting a staggering 100,000,000 dWatt.",
+    "description": "Plan the last charge and bring your energy reserve to 100,000,000 dWatt.",
     "image": "/assets/quests/dwatt_1e8_energy_megagrid.jpg",
     "npc": "/assets/npc/orion.jpg",
     "start": "start",
     "dialogue": [
         {
             "id": "start",
-            "text": "Your energy generation is off the charts! Think you can hit one hundred million dWatt?",
+            "text": "I want to see eight zeros on our reserve meter. Let's check how much dWatt you've stored before we schedule another charge.",
             "options": [
                 {
                     "type": "goto",
                     "goto": "progress",
-                    "text": "Watch me."
+                    "text": "Check my reserve."
                 }
             ]
         },
         {
             "id": "progress",
-            "text": "Keep producing power until you reach the goal!",
+            "text": "The target is 100,000,000 dWatt in your inventory. If you're close, we can size the last charge to the gap. If you're already there, let's log it.",
             "options": [
                 {
                     "type": "goto",
                     "goto": "finish",
-                    "text": "Goal reached!",
+                    "text": "Log my 100,000,000 dWatt reserve.",
                     "requiresItems": [
                         {
                             "id": "061fd221-404a-4bd1-9432-3e25b0f17a2c",
                             "count": 100000000
                         }
                     ]
+                },
+                {
+                    "type": "goto",
+                    "goto": "plan",
+                    "text": "Help me size the last charge."
+                }
+            ]
+        },
+        {
+            "id": "plan",
+            "text": "Suppose the meter reads 99,999,400 dWatt. That's 600 short. The small solar setup banks 200 dWatt each hour. The large setup banks 1,000 after five hours. Which schedule fits you?",
+            "options": [
+                {
+                    "type": "goto",
+                    "goto": "short-charges",
+                    "text": "I can collect three one-hour charges and hit the target exactly."
+                },
+                {
+                    "type": "goto",
+                    "goto": "long-charge",
+                    "text": "I'll be away for five hours. One large charge covers the gap."
+                },
+                {
+                    "type": "goto",
+                    "goto": "rate",
+                    "text": "The large setup must charge five times faster."
+                },
+                {
+                    "type": "goto",
+                    "goto": "progress",
+                    "text": "I'll use my existing energy source."
+                }
+            ]
+        },
+        {
+            "id": "rate",
+            "text": "Look at the clock as well as the meter: 1,000 in five hours is 200 per hour. The larger enclosure buys you time between collections. It doesn't bring the first payout forward.",
+            "options": [
+                {
+                    "type": "goto",
+                    "goto": "plan",
+                    "text": "Let me pick a schedule."
+                }
+            ]
+        },
+        {
+            "id": "short-charges",
+            "text": "That's three collections for our 600 dWatt example. Use the 200 Wh enclosure for one run at a time, then collect its output. Check your own balance before starting another.",
+            "options": [
+                {
+                    "type": "process",
+                    "process": "solar-200Wh",
+                    "text": "Open the one-hour solar charge."
+                },
+                {
+                    "type": "goto",
+                    "goto": "progress",
+                    "text": "Return to my reserve."
+                }
+            ]
+        },
+        {
+            "id": "long-charge",
+            "text": "That leaves 400 dWatt above the target in our example. Use the 1 kWh enclosure for the five-hour run. The meter counts its output when you collect it.",
+            "options": [
+                {
+                    "type": "process",
+                    "process": "solar-1000Wh",
+                    "text": "Open the five-hour solar charge."
+                },
+                {
+                    "type": "goto",
+                    "goto": "progress",
+                    "text": "Return to my reserve."
                 }
             ]
         },
         {
             "id": "finish",
-            "text": "Incredible! Few can claim such output. Take a well-deserved break before the next challenge.",
+            "text": "There it is: 100,000,000 dWatt banked. Those fifty portable panels are yours. You've earned the next sunny day off.",
             "options": [
                 {
                     "type": "finish",
