@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { parseAndValidateArgs } from '../../scripts/run-remote-chat-smoke.mjs';
 
-assert.equal(process.versions.node, '24.22.3');
+assert.equal(process.versions.node, '24.24.0');
 assert.notEqual(process.getuid(), 0);
 const env = {
   ...process.env,

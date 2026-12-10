@@ -383,16 +383,16 @@ curl -fsS https://democratized.space/livez
 Use the [containerized remote chat smoke runbook](https://github.com/democratizedspace/dspace/blob/main/docs/qa/container-chat-smoke.md)
 merged in [#4882](https://github.com/democratizedspace/dspace/pull/4882) and aligned with
 Node **24.22.3** in [#4889](https://github.com/democratizedspace/dspace/pull/4889).
-It requires an existing host Node 24.22.3 or newer Node 24 patch and a Linux Docker daemon;
+It requires an existing host Node 24.24.0 or newer Node 24 patch and a Linux Docker daemon;
 use native Linux amd64 or arm64, not ARM32 or implicit emulation. If prerequisites are absent,
 stop and arrange a separately approved runner environment. Do not install npm packages or
 Chromium on the operator host. Image-build dependencies and browser binaries stay in the image.
 
-Prepare the image from a clean checkout of a reviewed runner commit containing both changes,
+Prepare the image from a clean checkout of a reviewed runner commit with the current Node pin,
 following that runbook. Keep the adapter checkout and image revision label identical. The adapter
 resolves an already built local image to its immutable image ID and never pulls automatically.
 Record that ID and full runner SHA independently of the target application SHA/digests. The
-Playwright 1.54.2 base remains digest-pinned; Node 24.22.3 is enforced in the image build/self-check.
+Playwright 1.54.2 base remains digest-pinned; Node 24.24.0 is enforced in the image build/self-check.
 This proves neither the deployed application's Node runtime nor a successful live provider call.
 
 Before invoking Sugarkube, compare the image label with the reviewed clean adapter checkout and

@@ -338,7 +338,7 @@ describe('remote QA entry points and report paths', () => {
       readFileSync(path.join(repoRoot, 'package.json'), 'utf8')
     );
     expect(pkg.scripts[`qa:${name}`]).toBe(
-      `npx -y node@24.22.3 scripts/${script}`
+      `npx -y node@24.24.0 scripts/${script}`
     );
     const source = readFileSync(path.join(repoRoot, 'scripts', script), 'utf8');
     expect(source).toContain(`test-results/${name}-harness-report.json`);
