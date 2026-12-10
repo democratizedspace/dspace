@@ -1,0 +1,95 @@
+name: Check DSPACE chart 3.1.6 vacancy
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/verify-chart-3-1-6-vacancy.yml'
+
+permissions: {}
+
+jobs:
+  vacancy:
+    if: >-
+      github.repository == 'democratizedspace/dspace' &&
+      github.event.pull_request.head.repo.full_name == 'democratizedspace/dspace' &&
+      github.event.pull_request.user.login == 'futuroptimist' &&
+      github.head_ref == 'kepler/dspace-chart-3-1-6-vacancy'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      # The credentialed step imports code from immutable reviewed main, not from the PR.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: aaf6ecdbf30248f2ca3877b623e82ba180d3352a
+          persist-credentials: false
+          sparse-checkout: |
+            .nvmrc
+            scripts/ghcr-manifest.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: Read known chart and check exact candidate coordinate
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_PASSWORD: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == democratizedspace/dspace &&
+             "$GITHUB_BASE_REF" == main &&
+             "$GITHUB_HEAD_REF" == kepler/dspace-chart-3-1-6-vacancy ]]
+          [[ "$(git rev-parse HEAD)" == aaf6ecdbf30248f2ca3877b623e82ba180d3352a ]]
+          node --input-type=module <<'NODE'
+          import { createHash } from 'node:crypto';
+          import { fetchGhcrToken, getManifest } from './scripts/ghcr-manifest.mjs';
+
+          const origin = 'https://ghcr.io';
+          const owner = 'democratizedspace';
+          const repo = 'charts/dspace';
+          const tag = '3.1.6';
+          const control =
+            'sha256:5eb55fdd4fb6bdc65118c300f4d80f71be238e37b45360ff5614466334825aab';
+          const manifestType = 'application/vnd.oci.image.manifest.v1+json';
+          const stageDeadline = AbortSignal.timeout(45_000);
+          const fetchImpl = (url, options) => {
+            if (new URL(url).origin !== origin) throw new Error('Unexpected registry');
+            const signals = options.signal ? [stageDeadline, options.signal] : [stageDeadline];
+            return fetch(url, { ...options, redirect: 'error', signal: AbortSignal.any(signals) });
+          };
+
+          let controlStatus = 'FAIL';
+          let status = 'UNKNOWN';
+          try {
+            const token = await fetchGhcrToken({
+              owner, repo, username: process.env.GHCR_USER, password: process.env.GHCR_PASSWORD,
+              fetchImpl,
+            });
+            const response = await fetchImpl(`${origin}/v2/${owner}/${repo}/manifests/${control}`, {
+              headers: { Accept: manifestType, Authorization: `Bearer ${token}` },
+            });
+            if (response.status !== 200 || response.headers.get('docker-content-digest') !== control) {
+              throw new Error('Positive control unavailable');
+            }
+            const bytes = Buffer.from(await response.arrayBuffer());
+            if (
+              `sha256:${createHash('sha256').update(bytes).digest('hex')}` !== control ||
+              JSON.parse(bytes).config?.mediaType !== 'application/vnd.cncf.helm.config.v1+json'
+            ) throw new Error('Positive control mismatched');
+            controlStatus = 'PASS';
+
+            // This exact repo guard accepts only an authenticated HTTP 404 with
+            // a nonempty errors array containing exclusively MANIFEST_UNKNOWN.
+            const result = await getManifest({ owner, repo, tag, token, fetchImpl });
+            status = result.status === 'absent' ? 'ABSENT_AT_CHECK' : 'OCCUPIED';
+          } catch {
+            // Never print credentials, response bodies, or upstream errors.
+          }
+          console.log(`GHCR_CONTROL_3_1_5=${controlStatus}`);
+          console.log(`GHCR_CHART_3_1_6=${status}`);
+          if (status !== 'ABSENT_AT_CHECK') process.exitCode = 1;
+          NODE
