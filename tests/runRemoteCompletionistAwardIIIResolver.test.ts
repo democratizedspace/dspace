@@ -90,7 +90,7 @@ describe('Node version preflight', () => {
     const message = getUnsupportedNodeVersionMessage('18.18.0');
     expect(message).toContain('[qa:remote-completionist-award-iii]');
     expect(message).toContain('18.18.0');
-    expect(message).toContain('>=24.22.3');
+    expect(message).toContain('>=24.24.0');
     expect(message).toContain('nvm use');
     expect(message).toContain('pnpm install');
   });
@@ -101,10 +101,11 @@ describe('Node version preflight', () => {
     expect(isSupportedNodeVersion('21.9.0')).toBe(false);
     expect(isSupportedNodeVersion('22.0.0')).toBe(false);
     expect(isSupportedNodeVersion('22.23.3')).toBe(false);
-    expect(isSupportedNodeVersion('24.22.3')).toBe(true);
+    expect(isSupportedNodeVersion('24.24.0')).toBe(true);
     expect(isSupportedNodeVersion('22.24.0')).toBe(false);
-    expect(isSupportedNodeVersion('24.22.2')).toBe(false);
-    expect(isSupportedNodeVersion('24.23.0')).toBe(true);
+    expect(isSupportedNodeVersion('24.22.3')).toBe(false);
+    expect(isSupportedNodeVersion('24.23.0')).toBe(false);
+    expect(isSupportedNodeVersion('24.24.1')).toBe(true);
     expect(isSupportedNodeVersion('25.0.0')).toBe(false);
     expect(isSupportedNodeVersion('24.0.0')).toBe(false);
   });
@@ -112,15 +113,16 @@ describe('Node version preflight', () => {
   it('rejects malformed versions and accepts optional v-prefix versions', () => {
     expect(isSupportedNodeVersion('')).toBe(false);
     expect(isSupportedNodeVersion('not-a-version')).toBe(false);
-    expect(isSupportedNodeVersion('v24.22.3')).toBe(true);
+    expect(isSupportedNodeVersion('v24.24.0')).toBe(true);
   });
 
   it.each([
     '18.18.0',
-    '24.22.2',
+    '24.22.3',
+    '24.23.0',
     '25.0.0',
-    '24.22',
-    '24.22.3-rc.1',
+    '24.24',
+    '24.24.0-rc.1',
     'not-a-version',
   ])('rejects %s before resolving or spawning Playwright', (nodeVersion) => {
     const spawnFn = vi.fn<SpawnFn>();
@@ -153,7 +155,7 @@ describe('Node version preflight', () => {
     const errorLog = vi.fn();
     const resolvePlaywrightCliFn = vi.fn(() => null);
     main({
-      nodeVersion: '24.22.3',
+      nodeVersion: '24.24.0',
       argv: [],
       spawnFn,
       exitFn,
@@ -184,7 +186,7 @@ describe('Node version preflight', () => {
 
     main({
       argv: ['--baseURL=https://staging.democratized.space'],
-      nodeVersion: '24.22.3',
+      nodeVersion: '24.24.0',
       spawnFn,
       resolvePlaywrightCliFn: () =>
         '/repo/node_modules/@playwright/test/cli.js',
@@ -236,7 +238,7 @@ describe('Node version preflight', () => {
       const printChecklistSummaryFn = vi.fn();
       main({
         argv: [],
-        nodeVersion: 'v24.22.3',
+        nodeVersion: 'v24.24.0',
         spawnFn: () => child,
         resolvePlaywrightCliFn: () => '/cli.js',
         infoLog: vi.fn(),
@@ -264,7 +266,7 @@ describe('Node version preflight', () => {
       const printChecklistSummaryFn = vi.fn();
       main({
         argv: [],
-        nodeVersion: '24.22.3',
+        nodeVersion: '24.24.0',
         spawnFn: () => child,
         resolvePlaywrightCliFn: () => '/cli.js',
         infoLog: vi.fn(),
@@ -293,7 +295,7 @@ describe('Node version preflight', () => {
     const errorLog = vi.fn();
     main({
       argv: [],
-      nodeVersion: '24.22.3',
+      nodeVersion: '24.24.0',
       spawnFn: () => child,
       resolvePlaywrightCliFn: () => '/cli.js',
       infoLog: vi.fn(),

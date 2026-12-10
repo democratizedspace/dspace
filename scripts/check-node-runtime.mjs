@@ -1,5 +1,5 @@
 // Forward-port the 3.0.x pin guard without its fixed application release version.
-// Reviewed security release: https://nodejs.org/en/blog/release/v24.22.3
+// Reviewed security release: https://nodejs.org/en/blog/release/v24.24.0
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -9,24 +9,22 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (file) => readFileSync(resolve(root, file), 'utf8');
 
 // Docker Official Images: linux/amd64 and linux/arm64/v8 share this index.
-const appNodeIndexDigest =
-  'sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530';
+const nodeIndexDigest =
+  'sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8';
 
 const smokeDockerfile = 'containers/remote-chat-smoke/Dockerfile';
 const smokeSelfCheck = 'containers/remote-chat-smoke/self-check.mjs';
-const smokeNodeDigest =
-  'sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54';
 
 export function checkNodeRuntime(files) {
   const version = files['.nvmrc'].trim();
   assert.equal(
     version,
-    '24.22.3',
-    'Use the reviewed November 2026 security release'
+    '24.24.0',
+    'Use the reviewed December 2026 security release'
   );
   assert.ok(
     files.Dockerfile.split(/\r?\n/).includes(
-      `FROM node:${version}-bookworm-slim@${appNodeIndexDigest} AS base`
+      `FROM node:${version}-bookworm-slim@${nodeIndexDigest} AS base`
     ),
     'Use the reviewed multi-architecture application Node base digest'
   );
@@ -35,7 +33,7 @@ export function checkNodeRuntime(files) {
   const smoke = files[smokeDockerfile].split(/\r?\n/);
   assert.ok(
     smoke.includes(
-      `FROM node:${version}-bookworm-slim@${smokeNodeDigest} AS node-runtime`
+      `FROM node:${version}-bookworm-slim@${nodeIndexDigest} AS node-runtime`
     ),
     'Use the reviewed browser smoke Node base digest'
   );
@@ -55,7 +53,7 @@ export function checkNodeRuntime(files) {
   );
   const pkg = JSON.parse(files['package.json']);
   const lock = JSON.parse(files['package-lock.json']);
-  assert.equal(pkg.engines.node, '>=24.22.3 <25');
+  assert.equal(pkg.engines.node, '>=24.24.0 <25');
   assert.equal(lock.packages[''].engines.node, pkg.engines.node);
   assert.match(
     pkg.version,
@@ -106,32 +104,32 @@ const files = Object.fromEntries(
 checkNodeRuntime(files);
 // Negative controls ensure stale runtime, CI and development pins cannot silently pass.
 for (const [file, from, to] of [
-  ['Dockerfile', 'node:24.22.3', 'node:20'],
-  ['Dockerfile', `@${appNodeIndexDigest}`, ''],
-  ['Dockerfile', appNodeIndexDigest, `sha256:${'0'.repeat(64)}`],
-  [smokeDockerfile, 'node:24.22.3', 'node:20'],
-  [smokeDockerfile, smokeNodeDigest, `sha256:${'0'.repeat(64)}`],
+  ['Dockerfile', 'node:24.24.0', 'node:20'],
+  ['Dockerfile', `@${nodeIndexDigest}`, ''],
+  ['Dockerfile', nodeIndexDigest, `sha256:${'0'.repeat(64)}`],
+  [smokeDockerfile, 'node:24.24.0', 'node:20'],
+  [smokeDockerfile, nodeIndexDigest, `sha256:${'0'.repeat(64)}`],
   [
     smokeDockerfile,
     'COPY --from=node-runtime /usr/local/bin/node',
     'COPY --from=node-runtime /tmp/node',
   ],
-  [smokeDockerfile, "process.versions.node !== '24.22.3'", 'false'],
+  [smokeDockerfile, "process.versions.node !== '24.24.0'", 'false'],
   [
     smokeSelfCheck,
-    "assert.equal(process.versions.node, '24.22.3')",
+    "assert.equal(process.versions.node, '24.24.0')",
     'assert.ok(true)',
   ],
-  ['.nvmrc', '24.22.3', '24.22.2'],
-  ['package-lock.json', '>=24.22.3 <25', '>=20 <22'],
-  ['package.json', '>=24.22.3 <25', '>=24.22.1 <25'],
+  ['.nvmrc', '24.24.0', '24.22.3'],
+  ['package-lock.json', '>=24.24.0 <25', '>=20 <22'],
+  ['package.json', '>=24.24.0 <25', '>=24.23.0 <25'],
   ['.github/workflows/ci.yml', 'node-version-file: .nvmrc', 'node-version: 20'],
   [
     '.github/workflows/claude.yml',
     'node-version-file: trusted-workflow/.nvmrc',
     'node-version-file: pr-workspace/.nvmrc',
   ],
-  ['package.json', 'node@24.22.3', 'node@20'],
+  ['package.json', 'node@24.24.0', 'node@20'],
   ['frontend/package.json', JSON.parse(files['package.json']).version, '0.0.0'],
 ]) {
   assert.notEqual(

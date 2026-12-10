@@ -7,7 +7,7 @@ and provider contracts remain mandatory. TLS verification is enabled.
 
 ## Build once on the runner host
 
-Requires an existing Linux Docker daemon and Node.js (24.22.3 or newer Node 24 patch) for the executable adapter. Linux amd64 and native Linux arm64 are supported;
+Requires an existing Linux Docker daemon and Node.js (24.24.0 or newer Node 24 patch) for the executable adapter. Linux amd64 and native Linux arm64 are supported;
 ARM32 and implicit emulation are rejected. Docker Desktop must use a Linux daemon.
 No browser or npm packages are installed on the host. Build from a clean checkout
 of the reviewed runner commit; do not label dirty source as a reviewed commit.
@@ -26,9 +26,9 @@ The official Playwright 1.54.2 Noble multiarch base is pinned by index digest
 Its native children are amd64
 `sha256:78b0b0dd476f868e443cfdf58a01f747524504f0bdbe0fff9e6a47b334198f19`
 and arm64 `sha256:5877f80096c0980bf602a85e1ddbb95b99a2ba64d5c068a7c75d833dd8bffb94`.
-Node and npm are copied from the native official Node 24.22.3 Bookworm stage pinned
-to index `sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54`.
-Both the build and offline self-check enforce Node 24.22.3, matching the application
+Node and npm are copied from the native official Node 24.24.0 Bookworm stage pinned
+to index `sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8`.
+Both the build and offline self-check enforce Node 24.24.0, matching the application
 and `.nvmrc`. The browser base and Playwright version remain unchanged. Native
 amd64 (`ubuntu-24.04`) and arm64 (`ubuntu-24.04-arm`) CI jobs build the image, load
 the actual remote suite, launch Chromium, and verify missing-browser failure with

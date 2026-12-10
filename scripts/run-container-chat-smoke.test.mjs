@@ -471,12 +471,12 @@ test('smoke image runtime matches the application pin without changing Playwrigh
   const source = async (path) =>
     readFile(new URL(`../${path}`, import.meta.url), 'utf8');
   const version = (await source('.nvmrc')).trim();
-  assert.equal(version, '24.22.3');
+  assert.equal(version, '24.24.0');
   const dockerfile = await source('containers/remote-chat-smoke/Dockerfile');
   const selfCheck = await source('containers/remote-chat-smoke/self-check.mjs');
   assert.ok(
     dockerfile.startsWith(
-      `FROM node:${version}-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS node-runtime`
+      `FROM node:${version}-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS node-runtime`
     )
   );
   assert.ok(dockerfile.includes(`process.versions.node !== '${version}'`));
