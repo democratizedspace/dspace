@@ -1,0 +1,117 @@
+name: Staging Chat browser probe
+
+# After explicit approval, dispatch this intercepted pilot from the default branch.
+# The candidate is intentionally fixed to the staging rev37 QA receipt.
+# This is not live inference, alert qualification, soak, or deploy authorization.
+on:
+  workflow_dispatch:
+
+env:
+  TARGET_REVISION: aaf6ecdbf30248f2ca3877b623e82ba180d3352a
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dspace-v310-staging-chat-probe
+  cancel-in-progress: false
+
+jobs:
+  staging-chat:
+    if: >-
+      github.repository == 'democratizedspace/dspace' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build and qualify the native browser runner offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          test "$RUNNER_ARCH" = X64
+          test "$(node -p 'process.versions.node')" = 24.24.0
+          docker buildx build --platform linux/amd64 --load \
+            -f containers/remote-chat-smoke/Dockerfile \
+            --build-arg RUNNER_REVISION="$GITHUB_SHA" \
+            -t "dspace-chat-smoke:$GITHUB_SHA" .
+          image_id=$(docker image inspect --format '{{.Id}}' "dspace-chat-smoke:$GITHUB_SHA")
+          [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          node scripts/check-container-chat-smoke.mjs "$image_id"
+          printf 'DSPACE_SMOKE_IMAGE=%s\n' "$image_id" >> "$GITHUB_ENV"
+      - name: Run the intercepted staging browser journey
+        shell: bash
+        env:
+          DSPACE_SMOKE_TIMEOUT_MS: '240000'
+        run: |
+          set -euo pipefail
+          umask 077
+          proof=$(mktemp -d "$RUNNER_TEMP/dspace-chat-probe.XXXXXXXX")
+          trap 'rm -rf -- "$proof"' EXIT
+          started=$(date +%s)
+          if ! node scripts/run-container-chat-smoke.mjs \
+            --base-url https://staging.democratized.space \
+            --expected-version 3.1.0 \
+            --expected-revision "$TARGET_REVISION" \
+            --identity-contract build-info-v1 \
+            --provider-config-contract chat-default-provider-v1 \
+            --expected-provider token-place \
+            --expected-token-place-origin https://staging.token.place \
+            --expected-token-place-model qwen3-8b-instruct \
+            --result-file "$proof/journey.json" \
+            --runner-revision "$GITHUB_SHA" > "$proof/run.log" 2>&1; then
+            echo 'Staging browser probe failed; browser output withheld.' >&2
+            exit 1
+          fi
+
+          node --input-type=module - "$proof/journey.json" "$started" <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { resolve } from 'node:path';
+          const [file, started] = process.argv.slice(2);
+          const {
+            GITHUB_SHA: runnerRevision, TARGET_REVISION: targetRevision,
+            DSPACE_SMOKE_IMAGE: runnerImageId, RUNNER_TEMP: runnerTemp,
+          } = process.env;
+          const result = JSON.parse(readFileSync(file, 'utf8'));
+          const finished = Math.floor(Date.now() / 1000);
+          if (result?.schemaVersion !== 1 || result.journey !== '/chat' ||
+              result.passed !== true || result.runnerRevision !== runnerRevision ||
+              result.transport !== 'intercepted' || result.mutationEnabled !== false ||
+              !Number.isSafeInteger(result.executedAt) ||
+              result.executedAt < Number(started) || result.executedAt > finished) {
+            throw new Error('Missing, stale or inconsistent browser completion proof');
+          }
+          const receipt = {
+            schema: 'dspace-staging-chat-probe-v1',
+            targetOrigin: 'https://staging.democratized.space',
+            targetVersion: '3.1.0',
+            expectedProvider: 'token-place',
+            targetRevision,
+            runnerRevision,
+            runnerImageId,
+            journey: '/chat',
+            passed: true,
+            executedAt: result.executedAt,
+            transport: 'intercepted',
+            mutationEnabled: false,
+          };
+          writeFileSync(resolve(runnerTemp, 'dspace-staging-chat-probe.json'),
+            `${JSON.stringify(receipt)}\n`, { flag: 'wx', mode: 0o600 });
+          JS
+      - name: Retain only the sanitized completion receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dspace-staging-chat-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dspace-staging-chat-probe.json
+          if-no-files-found: error
+          retention-days: 14
