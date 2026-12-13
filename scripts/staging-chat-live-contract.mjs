@@ -48,11 +48,8 @@ const verified = (ok, code) => {
 
 export function verifyLiveApproval(history, dispatcherId) {
   verified(
-    typeof dispatcherId === 'string' &&
-      /^[1-9][0-9]*$/.test(dispatcherId) &&
-      dispatcherId !== String(ownerGitHubId) &&
-      Array.isArray(history),
-    'missing-separate-owner-approval'
+    dispatcherId === String(ownerGitHubId) && Array.isArray(history),
+    'missing-explicit-owner-approval'
   );
   const reviews = history.filter(
     (entry) =>
@@ -65,7 +62,7 @@ export function verifyLiveApproval(history, dispatcherId) {
     reviews.length === 1 &&
       reviews[0].state === 'approved' &&
       reviews[0].user?.id === ownerGitHubId,
-    'missing-separate-owner-approval'
+    'missing-explicit-owner-approval'
   );
 }
 
