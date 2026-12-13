@@ -1,7 +1,11 @@
 name: Staging Chat live pilot
 
-# PRs run only the offline fixture job. Live inference is manual, staging-only,
-# and separate from the intercepted check. No alert, schedule, or deploy writes.
+# PRs run only the offline fixture job. Live inference is manual and staging-only.
+# Before an authorized dispatcher runs the pilot, a repo admin must configure
+# dspace-staging-chat-live with futuroptimist as its required reviewer, restrict
+# it to main, prevent self-review, and disable protection-rule admin bypass.
+# An auto-created or unprotected environment cannot authorize inference: the
+# live job independently checks GitHub's approval record for this exact run.
 on:
   pull_request:
     paths:
@@ -11,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: Type run-one-staging-aaf6ecd after one-run approval
+        description: Type run-one-staging-aaf6ecd; the live environment needs separate owner approval
         required: true
         type: string
       runner_revision:
@@ -28,22 +32,18 @@ concurrency:
 
 jobs:
   qualify:
-    if: >-
-      github.repository == 'democratizedspace/dspace' &&
-      ((github.event_name == 'pull_request') ||
-       (github.event_name == 'workflow_dispatch' &&
-        github.ref == 'refs/heads/main' &&
-        github.run_attempt == '1' &&
-        inputs.scope == 'run-one-staging-aaf6ecd' &&
-        inputs.runner_revision == github.sha))
+    if: github.repository == 'democratizedspace/dspace' && github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - &checkout
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-      - name: Qualify the probe without any network
+      - &setup-buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - &qualify-offline
+        name: Qualify the probe without any network
         shell: bash
         run: |
           set -euo pipefail
@@ -72,8 +72,45 @@ jobs:
             /opt/dspace/scripts/staging-chat-live-contract.test.mjs \
             /opt/dspace/scripts/staging-chat-live-browser.test.mjs
           printf 'LIVE_PILOT_IMAGE=%s\nLIVE_PILOT_SCRIPTS=%s\n' "$image" "$fixture" >> "$GITHUB_ENV"
+  live:
+    if: >-
+      github.repository == 'democratizedspace/dspace' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == '1' &&
+      inputs.scope == 'run-one-staging-aaf6ecd' &&
+      inputs.runner_revision == github.sha
+    environment: dspace-staging-chat-live
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - name: Verify this run received separate owner approval
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          umask 077
+          approvals=$(mktemp "$RUNNER_TEMP/dspace-chat-live-approvals.XXXXXXXX")
+          trap 'rm -f -- "$approvals"' EXIT
+          # Public repository endpoint; no token, redirects, or response logging.
+          curl --disable --fail --silent --show-error --max-time 15 --max-filesize 262144 \
+            --header 'Accept: application/vnd.github+json' \
+            --output "$approvals" \
+            "https://api.github.com/repos/democratizedspace/dspace/actions/runs/${GITHUB_RUN_ID}/approvals"
+          node --input-type=module - "$approvals" <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { verifyLiveApproval } from './scripts/staging-chat-live-contract.mjs';
+          try {
+            verifyLiveApproval(JSON.parse(readFileSync(process.argv[2], 'utf8')), process.env.GITHUB_ACTOR_ID);
+          } catch {
+            process.exitCode = 1;
+            console.error('No verified separate owner approval for this run; no staging traffic sent.');
+          }
+          JS
+      - *setup-buildx
+      - *qualify-offline
       - name: Send at most one synthetic prompt to staging
-        if: github.event_name == 'workflow_dispatch'
         shell: bash
         env:
           APPROVED_SCOPE: ${{ inputs.scope }}
@@ -100,7 +137,6 @@ jobs:
           docker cp "$container:/artifacts/staging-chat-live.json" "$proof/receipt.json"
           install -m 0600 "$proof/receipt.json" "$RUNNER_TEMP/dspace-staging-chat-live.json"
       - name: Retain only the redacted live receipt
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dspace-staging-chat-live-${{ github.run_id }}

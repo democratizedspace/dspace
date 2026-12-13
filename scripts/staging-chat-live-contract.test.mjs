@@ -4,6 +4,7 @@ import {
   newRelayGuard,
   target,
   verifyTarget,
+  verifyLiveApproval,
 } from './staging-chat-live-contract.mjs';
 
 const build = {
@@ -174,10 +175,48 @@ test('queued responses are not completion, ready response with same request is c
     /unexpected-acknowledgement/
   );
 });
+test('a ready response at the 240th poll passes within the full client budget', () => {
+  const g = newRelayGuard();
+  initial(g);
+  for (let i = 0; i < 239; i++) {
+    assert.equal(call(g, 'retrieve', retrieveBody), 'retrieve');
+    g.observe('retrieve', 202);
+  }
+  assert.equal(g.completed(), false);
+  assert.equal(call(g, 'retrieve', retrieveBody), 'retrieve');
+  g.observe('retrieve', 200);
+  assert.equal(g.completed(), true);
+  assert.throws(() => call(g, 'dispatch', dispatchBody), /unexpected-dispatch/);
+});
+
+test('live requires a single exact environment approval by a distinct owner', () => {
+  const approved = {
+    state: 'approved',
+    environments: [{ name: 'dspace-staging-chat-live' }],
+    user: { id: 80668851 },
+  };
+  assert.doesNotThrow(() => verifyLiveApproval([approved], '111'));
+  for (const [history, dispatcher] of [
+    [[], '111'],
+    [{ message: 'Not Found' }, '111'],
+    [[approved], undefined],
+    [[approved], '80668851'],
+    [[{ ...approved, environments: [{ name: 'staging' }] }], '111'],
+    [[{ ...approved, user: { id: 111, login: 'futuroptimist' } }], '111'],
+    [[{ ...approved, state: 'rejected' }], '111'],
+    [[approved, { ...approved, state: 'rejected' }], '111'],
+  ]) {
+    assert.throws(
+      () => verifyLiveApproval(history, dispatcher),
+      /missing-separate-owner-approval/
+    );
+  }
+});
+
 test('a cancellation or exhausted retrieval budget cannot pass', () => {
   const g = newRelayGuard();
   initial(g);
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 240; i++) {
     assert.equal(call(g, 'retrieve', retrieveBody), 'retrieve');
     g.observe('retrieve', 202);
   }

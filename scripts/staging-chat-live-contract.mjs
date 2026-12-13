@@ -6,6 +6,11 @@ export const target = Object.freeze({
   model: 'qwen3-8b-instruct',
 });
 
+// Match rev37 tokenPlace.js: 120 seconds at its default 500 ms interval.
+const maxRetrievalPolls = 240;
+const liveEnvironment = 'dspace-staging-chat-live';
+const ownerGitHubId = 80668851;
+
 const select = '/api/v1/relay/servers/next';
 const dispatch = '/api/v1/relay/requests';
 const retrieve = '/api/v1/relay/responses/retrieve';
@@ -40,6 +45,29 @@ const jsonField = (v) => typeof v === 'string' && v.length > 0;
 const verified = (ok, code) => {
   if (!ok) throw new Error(code);
 };
+
+export function verifyLiveApproval(history, dispatcherId) {
+  verified(
+    typeof dispatcherId === 'string' &&
+      /^[1-9][0-9]*$/.test(dispatcherId) &&
+      dispatcherId !== String(ownerGitHubId) &&
+      Array.isArray(history),
+    'missing-separate-owner-approval'
+  );
+  const reviews = history.filter(
+    (entry) =>
+      Array.isArray(entry?.environments) &&
+      entry.environments.some(
+        (environment) => environment?.name === liveEnvironment
+      )
+  );
+  verified(
+    reviews.length === 1 &&
+      reviews[0].state === 'approved' &&
+      reviews[0].user?.id === ownerGitHubId,
+    'missing-separate-owner-approval'
+  );
+}
 
 export function verifyTarget(build, config) {
   verified(
@@ -185,7 +213,9 @@ export function newRelayGuard() {
         return 'acknowledgement';
       }
       verified(
-        !completion && exactKeys(p, retrieveKeys) && ++polls <= 120,
+        !completion &&
+          exactKeys(p, retrieveKeys) &&
+          ++polls <= maxRetrievalPolls,
         'unexpected-retrieval-count'
       );
       return 'retrieve';
