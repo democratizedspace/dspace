@@ -108,7 +108,7 @@ jobs:
             "${mounts[@]}" --entrypoint node "$LIVE_PILOT_IMAGE" \
             /opt/dspace/scripts/staging-chat-live-preflight.mjs inspect-one-staging-aaf6ecd \
             >"$output" 2>&1 || status=$?
-          marker=$(grep -Ex 'STAGING_CHAT_PREFLIGHT=(pass|scope|chromium-launch|browser-context|build-info|runtime-config|release-identity|provider-config|page-load|build-marker|hydration|route-policy|route-upstream|cleanup|runner-io)' "$output" || true)
+          marker=$(grep -Ex 'STAGING_CHAT_PREFLIGHT=(pass|scope|chromium-launch|browser-context|build-info|runtime-config|release-identity|provider-config|page-load|build-marker|hydration|chat-ready|route-policy|route-upstream|cleanup|runner-io)' "$output" || true)
           if [[ -z "$marker" || "$marker" == *$'\n'* ]] || (( status > 1 )); then
             echo STAGING_CHAT_PREFLIGHT=runner-io
             exit 1

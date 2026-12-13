@@ -3,6 +3,9 @@ import { target, verifyTarget } from './staging-chat-live-contract.mjs';
 
 const paths = new Set([
   '/chat',
+  // The hydrated panel and offline-worker bootstrap read these exact paths.
+  '/build-meta.json',
+  '/config.json',
   '/favicon.ico',
   '/manifest.webmanifest',
   '/cache-version.js',
@@ -131,7 +134,15 @@ export async function preflight(
       throw new Error('preflight-page-identity');
     }
     stage = 'hydration';
-    await page.locator(panel).waitFor({ state: 'visible', timeout: 30_000 });
+    const chat = page.locator(panel);
+    await chat.waitFor({ state: 'visible', timeout: 30_000 });
+    // The hydrated marker is set before async startup; a fresh context starts
+    // with a local welcome only after initialization. Do not interact with Send.
+    stage = 'chat-ready';
+    await chat
+      .locator('.message-bubble.assistant')
+      .first()
+      .waitFor({ state: 'visible', timeout: 10_000 });
     result = 'pass';
   } catch {
     result = stage;

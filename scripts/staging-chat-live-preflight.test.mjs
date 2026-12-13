@@ -30,14 +30,20 @@ const config = {
 test('preflight rejects providers, API paths, mutations and redirect-shaped URLs', () => {
   for (const path of [
     '/chat',
+    '/build-meta.json',
+    '/config.json',
     '/_astro/x.js',
     '/assets/x.svg',
     '/scripts/x.js',
   ])
     assert(isPreflightRead(target.origin + path, 'GET'));
-  assert(isPreflightRead(target.origin + '/chat', 'HEAD'));
+  for (const path of ['/chat', '/build-meta.json', '/config.json'])
+    assert(isPreflightRead(target.origin + path, 'HEAD'));
   for (const [url, method] of [
     [target.origin + '/chat', 'POST'],
+    [target.origin + '/build-meta.json', 'POST'],
+    [target.origin + '/config.json', 'POST'],
+    [target.origin + '/config.json?extra=1', 'GET'],
     [target.origin + '/api/chat', 'GET'],
     [target.origin + '/build-info.json', 'GET'],
     [target.origin + '/assets/%2fapi', 'GET'],
@@ -77,6 +83,7 @@ async function fixture({
   status = 200,
   revision = target.revision,
   identity,
+  delayedWelcome = false,
 } = {}) {
   const seen = [];
   const result = await preflight(
@@ -93,12 +100,22 @@ async function fixture({
           return path === '/build-info.json' ? build : config;
         }),
       forward: async (route) => {
-        seen.push([route.request().url(), route.request().method()]);
+        const url = route.request().url();
+        seen.push([url, route.request().method()]);
+        if (
+          url === target.origin + '/build-meta.json' ||
+          url === target.origin + '/config.json'
+        ) {
+          await route.fulfill({
+            json: url.endsWith('/config.json') ? config : build,
+          });
+          return;
+        }
         await route.fulfill({
           status,
           contentType: 'text/html',
           body: `<!doctype html><meta name="dspace-build-revision" content="${revision}">
-          <div data-testid="chat-panel" data-provider="token-place" data-hydrated="true">Ready</div>${html}`,
+          <div data-testid="chat-panel" data-provider="token-place" data-hydrated="true"><button type="button">Send</button>${delayedWelcome ? '' : '<div class="message-bubble assistant">Welcome</div>'}</div>${html}`,
         });
       },
     }
@@ -111,6 +128,28 @@ test('preflight reaches a hydrated exact Chat page without a send', async () => 
     result: 'pass',
     seen: [[target.origin + '/chat', 'GET']],
   });
+});
+
+test('preflight waits for the welcome after delayed metadata and config reads', async () => {
+  const html = `<script>
+    // The real panel sets data-hydrated before its async startup finishes.
+    setTimeout(async () => {
+      const responses = await Promise.all([fetch('/build-meta.json'), fetch('/config.json')]);
+      await Promise.all(responses.map((response) => response.json()));
+      document.querySelector('[data-testid="chat-panel"]').insertAdjacentHTML(
+        'beforeend', '<div class="message-bubble assistant">Welcome</div>');
+    }, 350);
+  </script>`;
+  const { result, seen } = await fixture({ html, delayedWelcome: true });
+  assert.equal(result, 'pass');
+  assert.deepEqual(
+    seen.map(([url, method]) => [new URL(url).pathname, method]).sort(),
+    [
+      ['/build-meta.json', 'GET'],
+      ['/chat', 'GET'],
+      ['/config.json', 'GET'],
+    ]
+  );
 });
 
 test('attempted relay GET, OpenAI GET, and same-origin POST are blocked before transport', async () => {
