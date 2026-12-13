@@ -1,6 +1,7 @@
 name: Staging Chat live pilot
 
-# PRs run only the offline fixture job. Live inference is manual and staging-only.
+# PRs run only offline fixtures. The manual preflight cannot send a prompt.
+# Live inference is manual and staging-only.
 # Before the owner runs the pilot, a repo admin must configure the dedicated
 # dspace-staging-chat-live environment with futuroptimist as its sole required
 # reviewer, restrict it to main, and disable protection-rule admin bypass.
@@ -17,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: Type run-one-staging-aaf6ecd; the live environment needs separate owner approval
+        description: inspect-one-staging-aaf6ecd for read-only; run-one-staging-aaf6ecd for separately approved live inference
         required: true
         type: string
       runner_revision:
@@ -59,7 +60,7 @@ jobs:
           [[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]]
           fixture=$(mktemp -d "$RUNNER_TEMP/dspace-chat-live-fixtures.XXXXXXXX")
           chmod 0755 "$fixture"
-          for src in scripts/staging-chat-live-{contract,browser}{,.test}.mjs scripts/run-staging-chat-live.mjs; do
+          for src in scripts/staging-chat-live-{contract,browser,preflight}{,.test}.mjs scripts/run-staging-chat-live.mjs; do
             install -m 0644 "$src" "$fixture/"
           done
           # Mount files individually in the existing image's module scope so
@@ -72,8 +73,48 @@ jobs:
             --security-opt=no-new-privileges --shm-size=256m \
             "${mounts[@]}" --entrypoint node "$image" --test \
             /opt/dspace/scripts/staging-chat-live-contract.test.mjs \
-            /opt/dspace/scripts/staging-chat-live-browser.test.mjs
+            /opt/dspace/scripts/staging-chat-live-browser.test.mjs \
+            /opt/dspace/scripts/staging-chat-live-preflight.test.mjs
           printf 'LIVE_PILOT_IMAGE=%s\nLIVE_PILOT_SCRIPTS=%s\n' "$image" "$fixture" >> "$GITHUB_ENV"
+  preflight:
+    if: >-
+      github.repository == 'democratizedspace/dspace' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.actor_id == '80668851' &&
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == '1' &&
+      inputs.scope == 'inspect-one-staging-aaf6ecd' &&
+      inputs.runner_revision == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup-buildx
+      - *qualify-offline
+      - name: Read staging Chat without a provider request
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          output=$(mktemp "$RUNNER_TEMP/dspace-chat-preflight.XXXXXXXX")
+          trap 'rm -f -- "$output"' EXIT
+          mounts=()
+          for file in staging-chat-live-contract.mjs staging-chat-live-preflight.mjs; do
+            mounts+=(--mount "type=bind,source=$LIVE_PILOT_SCRIPTS/$file,target=/opt/dspace/scripts/$file,readonly")
+          done
+          status=0
+          timeout -k 5s 105s docker run --rm --pull=never --init --cap-drop=ALL \
+            --security-opt=no-new-privileges --shm-size=256m \
+            "${mounts[@]}" --entrypoint node "$LIVE_PILOT_IMAGE" \
+            /opt/dspace/scripts/staging-chat-live-preflight.mjs inspect-one-staging-aaf6ecd \
+            >"$output" 2>&1 || status=$?
+          marker=$(grep -Ex 'STAGING_CHAT_PREFLIGHT=(pass|scope|chromium-launch|browser-context|build-info|runtime-config|release-identity|provider-config|page-load|build-marker|hydration|route-policy|route-upstream|cleanup|runner-io)' "$output" || true)
+          if [[ -z "$marker" || "$marker" == *$'\n'* ]] || (( status > 1 )); then
+            echo STAGING_CHAT_PREFLIGHT=runner-io
+            exit 1
+          fi
+          printf '%s\n' "$marker"
+          [[ "$marker" == STAGING_CHAT_PREFLIGHT=pass && "$status" == 0 ]]
   live:
     if: >-
       github.repository == 'democratizedspace/dspace' &&
