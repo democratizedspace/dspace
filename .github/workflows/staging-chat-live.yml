@@ -1,0 +1,145 @@
+name: Staging Chat live pilot
+
+# PRs run only the offline fixture job. Live inference is manual and staging-only.
+# Before an authorized dispatcher runs the pilot, a repo admin must configure
+# dspace-staging-chat-live with futuroptimist as its required reviewer, restrict
+# it to main, prevent self-review, and disable protection-rule admin bypass.
+# An auto-created or unprotected environment cannot authorize inference: the
+# live job independently checks GitHub's approval record for this exact run.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/staging-chat-live.yml
+      - scripts/staging-chat-live-*.mjs
+      - scripts/run-staging-chat-live.mjs
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Type run-one-staging-aaf6ecd; the live environment needs separate owner approval
+        required: true
+        type: string
+      runner_revision:
+        description: Full reviewed main SHA for this workflow run
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dspace-staging-chat-live-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    if: github.repository == 'democratizedspace/dspace' && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - &checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - &setup-buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - &qualify-offline
+        name: Qualify the probe without any network
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$RUNNER_ARCH" = X64
+          docker buildx build --platform linux/amd64 --load \
+            -f containers/remote-chat-smoke/Dockerfile \
+            --build-arg RUNNER_REVISION="$GITHUB_SHA" \
+            -t "dspace-chat-live:$GITHUB_SHA" .
+          image=$(docker image inspect --format '{{.Id}}' "dspace-chat-live:$GITHUB_SHA")
+          [[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]]
+          fixture=$(mktemp -d "$RUNNER_TEMP/dspace-chat-live-fixtures.XXXXXXXX")
+          chmod 0755 "$fixture"
+          for src in scripts/staging-chat-live-{contract,browser}{,.test}.mjs scripts/run-staging-chat-live.mjs; do
+            install -m 0644 "$src" "$fixture/"
+          done
+          # Mount files individually in the existing image's module scope so
+          # @playwright/test resolves to the pinned dependency inside the image.
+          mounts=()
+          for src in "$fixture/"*.mjs; do
+            mounts+=(--mount "type=bind,source=$src,target=/opt/dspace/scripts/${src##*/},readonly")
+          done
+          docker run --rm --network none --init --cap-drop=ALL \
+            --security-opt=no-new-privileges --shm-size=256m \
+            "${mounts[@]}" --entrypoint node "$image" --test \
+            /opt/dspace/scripts/staging-chat-live-contract.test.mjs \
+            /opt/dspace/scripts/staging-chat-live-browser.test.mjs
+          printf 'LIVE_PILOT_IMAGE=%s\nLIVE_PILOT_SCRIPTS=%s\n' "$image" "$fixture" >> "$GITHUB_ENV"
+  live:
+    if: >-
+      github.repository == 'democratizedspace/dspace' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == '1' &&
+      inputs.scope == 'run-one-staging-aaf6ecd' &&
+      inputs.runner_revision == github.sha
+    environment: dspace-staging-chat-live
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - name: Verify this run received separate owner approval
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          umask 077
+          approvals=$(mktemp "$RUNNER_TEMP/dspace-chat-live-approvals.XXXXXXXX")
+          trap 'rm -f -- "$approvals"' EXIT
+          # Public repository endpoint; no token, redirects, or response logging.
+          curl --disable --fail --silent --show-error --max-time 15 --max-filesize 262144 \
+            --header 'Accept: application/vnd.github+json' \
+            --output "$approvals" \
+            "https://api.github.com/repos/democratizedspace/dspace/actions/runs/${GITHUB_RUN_ID}/approvals"
+          node --input-type=module - "$approvals" <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { verifyLiveApproval } from './scripts/staging-chat-live-contract.mjs';
+          try {
+            verifyLiveApproval(JSON.parse(readFileSync(process.argv[2], 'utf8')), process.env.GITHUB_ACTOR_ID);
+          } catch {
+            process.exitCode = 1;
+            console.error('No verified separate owner approval for this run; no staging traffic sent.');
+          }
+          JS
+      - *setup-buildx
+      - *qualify-offline
+      - name: Send at most one synthetic prompt to staging
+        shell: bash
+        env:
+          APPROVED_SCOPE: ${{ inputs.scope }}
+        run: |
+          set -euo pipefail
+          umask 077
+          proof=$(mktemp -d "$RUNNER_TEMP/dspace-chat-live-proof.XXXXXXXX")
+          container=
+          trap 'if [[ -n "$container" ]]; then docker rm --force "$container" >/dev/null 2>&1 || true; fi; rm -rf -- "$proof"' EXIT
+          mounts=()
+          for file in staging-chat-live-contract.mjs staging-chat-live-browser.mjs run-staging-chat-live.mjs; do
+            mounts+=(--mount "type=bind,source=$LIVE_PILOT_SCRIPTS/$file,target=/opt/dspace/scripts/$file,readonly")
+          done
+          container=$(docker create --pull=never --init --cap-drop=ALL \
+            --security-opt=no-new-privileges --shm-size=256m \
+            "${mounts[@]}" --entrypoint node "$LIVE_PILOT_IMAGE" \
+            /opt/dspace/scripts/run-staging-chat-live.mjs \
+            "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$APPROVED_SCOPE" \
+            /artifacts/staging-chat-live.json)
+          if ! timeout -k 10s 260s docker start --attach "$container" >"$proof/run.log" 2>&1; then
+            echo 'Live staging probe failed; raw run output withheld.' >&2
+            exit 1
+          fi
+          docker cp "$container:/artifacts/staging-chat-live.json" "$proof/receipt.json"
+          install -m 0600 "$proof/receipt.json" "$RUNNER_TEMP/dspace-staging-chat-live.json"
+      - name: Retain only the redacted live receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dspace-staging-chat-live-${{ github.run_id }}
+          path: ${{ runner.temp }}/dspace-staging-chat-live.json
+          if-no-files-found: error
+          retention-days: 14
