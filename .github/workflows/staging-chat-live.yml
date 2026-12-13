@@ -1,11 +1,13 @@
 name: Staging Chat live pilot
 
 # PRs run only the offline fixture job. Live inference is manual and staging-only.
-# Before an authorized dispatcher runs the pilot, a repo admin must configure
-# dspace-staging-chat-live with futuroptimist as its required reviewer, restrict
-# it to main, prevent self-review, and disable protection-rule admin bypass.
-# An auto-created or unprotected environment cannot authorize inference: the
-# live job independently checks GitHub's approval record for this exact run.
+# Before the owner runs the pilot, a repo admin must configure the dedicated
+# dspace-staging-chat-live environment with futuroptimist as its sole required
+# reviewer, restrict it to main, and disable protection-rule admin bypass.
+# Leave Prevent self-review off for this environment only: the owner must both
+# dispatch and explicitly approve the run as two separate actions. The live
+# job verifies this run's approval history before making a staging request, so
+# an auto-created or unprotected environment cannot authorize inference.
 on:
   pull_request:
     paths:
@@ -76,6 +78,7 @@ jobs:
     if: >-
       github.repository == 'democratizedspace/dspace' &&
       github.event_name == 'workflow_dispatch' &&
+      github.actor_id == '80668851' &&
       github.ref == 'refs/heads/main' &&
       github.run_attempt == '1' &&
       inputs.scope == 'run-one-staging-aaf6ecd' &&
@@ -85,7 +88,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - *checkout
-      - name: Verify this run received separate owner approval
+      - name: Verify this run received explicit owner approval
         shell: bash
         run: |
           set -euo pipefail
@@ -105,7 +108,7 @@ jobs:
             verifyLiveApproval(JSON.parse(readFileSync(process.argv[2], 'utf8')), process.env.GITHUB_ACTOR_ID);
           } catch {
             process.exitCode = 1;
-            console.error('No verified separate owner approval for this run; no staging traffic sent.');
+            console.error('No verified owner approval for this run; no staging traffic sent.');
           }
           JS
       - *setup-buildx

@@ -189,26 +189,29 @@ test('a ready response at the 240th poll passes within the full client budget', 
   assert.throws(() => call(g, 'dispatch', dispatchBody), /unexpected-dispatch/);
 });
 
-test('live requires a single exact environment approval by a distinct owner', () => {
+test('live requires an owner dispatch and one explicit approval by the same owner', () => {
+  const ownerId = '80668851';
   const approved = {
     state: 'approved',
     environments: [{ name: 'dspace-staging-chat-live' }],
     user: { id: 80668851 },
   };
-  assert.doesNotThrow(() => verifyLiveApproval([approved], '111'));
+  assert.doesNotThrow(() => verifyLiveApproval([approved], ownerId));
   for (const [history, dispatcher] of [
-    [[], '111'],
-    [{ message: 'Not Found' }, '111'],
+    [[], ownerId],
+    [{ message: 'Not Found' }, ownerId],
     [[approved], undefined],
-    [[approved], '80668851'],
-    [[{ ...approved, environments: [{ name: 'staging' }] }], '111'],
-    [[{ ...approved, user: { id: 111, login: 'futuroptimist' } }], '111'],
-    [[{ ...approved, state: 'rejected' }], '111'],
-    [[approved, { ...approved, state: 'rejected' }], '111'],
+    [[approved], '111'],
+    [[approved], 80668851],
+    [[{ ...approved, environments: [{ name: 'staging' }] }], ownerId],
+    [[{ ...approved, user: { id: 111, login: 'futuroptimist' } }], ownerId],
+    [[{ ...approved, state: 'rejected' }], ownerId],
+    [[approved, approved], ownerId],
+    [[approved, { ...approved, state: 'rejected' }], ownerId],
   ]) {
     assert.throws(
       () => verifyLiveApproval(history, dispatcher),
-      /missing-separate-owner-approval/
+      /missing-explicit-owner-approval/
     );
   }
 });
