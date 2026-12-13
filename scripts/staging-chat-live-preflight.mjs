@@ -76,6 +76,7 @@ export async function preflight(
   let browser;
   let context;
   let routingFailure;
+  let closingAfterPass = false;
   let result;
   try {
     browser = await launch();
@@ -98,10 +99,16 @@ export async function preflight(
         }
         await forward(route);
       } catch (error) {
-        routingFailure ??=
-          error?.message === 'preflight-redirect'
-            ? 'route-policy'
-            : 'route-upstream';
+        if (error?.message === 'preflight-redirect') {
+          routingFailure ??= 'route-policy';
+        } else if (
+          !closingAfterPass ||
+          typeof error?.message !== 'string' ||
+          error.message.split('\n', 1)[0] !==
+            'route.fetch: Target page, context or browser has been closed'
+        ) {
+          routingFailure ??= 'route-upstream';
+        }
         await route.abort('blockedbyclient').catch(() => {});
       }
     });
@@ -147,6 +154,10 @@ export async function preflight(
   } catch {
     result = stage;
   } finally {
+    // Closing the context can cancel an in-flight allowlisted route.fetch.
+    // Ignore only its close error after readiness; policy and upstream
+    // failures observed during the check still take precedence.
+    closingAfterPass = result === 'pass';
     try {
       await context?.close();
     } catch {

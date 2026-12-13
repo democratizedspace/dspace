@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import {
@@ -84,6 +86,8 @@ async function fixture({
   revision = target.revision,
   identity,
   delayedWelcome = false,
+  forwardAsset,
+  beforeMetadata,
 } = {}) {
   const seen = [];
   const result = await preflight(
@@ -102,10 +106,15 @@ async function fixture({
       forward: async (route) => {
         const url = route.request().url();
         seen.push([url, route.request().method()]);
+        if (url === target.origin + '/assets/avatar.svg' && forwardAsset) {
+          await forwardAsset(route);
+          return;
+        }
         if (
           url === target.origin + '/build-meta.json' ||
           url === target.origin + '/config.json'
         ) {
+          await beforeMetadata?.();
           await route.fulfill({
             json: url.endsWith('/config.json') ? config : build,
           });
@@ -150,6 +159,56 @@ test('preflight waits for the welcome after delayed metadata and config reads', 
       ['/config.json', 'GET'],
     ]
   );
+});
+
+test('context shutdown does not fail a successful preflight with a pending asset', async () => {
+  const server = createServer();
+  server.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const assetRequested = once(server, 'request');
+    const url = 'http://127.0.0.1:' + server.address().port + '/avatar.svg';
+    const { result } = await fixture({
+      html: `<img src="/assets/avatar.svg"><script>
+        // Wait for the route to begin forwarding before showing the welcome.
+        fetch('/build-meta.json').then(() => {
+          document.querySelector('[data-testid="chat-panel"]').insertAdjacentHTML(
+            'beforeend', '<div class="message-bubble assistant">Welcome</div>');
+        });
+      </script>`,
+      delayedWelcome: true,
+      forwardAsset: async (route) => {
+        await route.fetch({ url, timeout: 10_000 });
+      },
+      beforeMetadata: () => assetRequested,
+    });
+    assert.equal(result, 'pass');
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test('an allowlisted asset transport error before shutdown is still a failure', async () => {
+  const { promise: assetStarted, resolve: startAsset } =
+    Promise.withResolvers();
+  const { result } = await fixture({
+    html: `<img src="/assets/avatar.svg"><script>
+      fetch('/build-meta.json').then(() => {
+        document.querySelector('[data-testid="chat-panel"]').insertAdjacentHTML(
+          'beforeend', '<div class="message-bubble assistant">Welcome</div>');
+      });
+    </script>`,
+    delayedWelcome: true,
+    beforeMetadata: () => assetStarted,
+    forwardAsset: async () => {
+      startAsset();
+      throw new Error(
+        'route.fetch: Target page, context or browser has been closed'
+      );
+    },
+  });
+  assert.equal(result, 'route-upstream');
 });
 
 test('attempted relay GET, OpenAI GET, and same-origin POST are blocked before transport', async () => {
