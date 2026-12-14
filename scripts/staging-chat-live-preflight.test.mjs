@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import {
   forwardPreflight,
+  isOptionalBlockedPreflightScript,
   isPreflightRead,
   preflight,
 } from './staging-chat-live-preflight.mjs';
@@ -14,6 +15,8 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(
   process.env.PLAYWRIGHT_MODULE || '@playwright/test'
 );
+const edgeBeacon =
+  'https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092';
 const build = {
   version: target.version,
   revision: target.revision,
@@ -56,6 +59,41 @@ test('preflight rejects providers, API paths, mutations and redirect-shaped URLs
     ['https://credential@staging.democratized.space/chat', 'GET'],
   ])
     assert.equal(isPreflightRead(url, method), false, url);
+});
+
+test('only the observed non-navigation edge script GET is optional and it is never allowed upstream', () => {
+  const request = ({
+    url = edgeBeacon,
+    method = 'GET',
+    type = 'script',
+    navigation = false,
+  } = {}) => ({
+    url: () => url,
+    method: () => method,
+    resourceType: () => type,
+    isNavigationRequest: () => navigation,
+  });
+
+  assert(isOptionalBlockedPreflightScript(request()));
+  assert.equal(isPreflightRead(edgeBeacon, 'GET'), false);
+  for (const options of [
+    { method: 'POST' },
+    { method: 'HEAD' },
+    { type: 'image' },
+    { type: 'fetch' },
+    { navigation: true },
+    { url: edgeBeacon + '?v=1' },
+    { url: edgeBeacon + '#fragment' },
+    { url: edgeBeacon + '/other' },
+    { url: edgeBeacon.replace('https:', 'http:') },
+    { url: edgeBeacon.replace('https://', 'https://user@') },
+    { url: 'https://static.cloudflareinsights.com/beacon.min.js' },
+    { url: 'https://static.cloudflareinsights.com.evil.invalid/beacon.min.js' },
+    { url: target.relay + '/api/v1/relay/servers/next' },
+    { url: 'https://api.openai.com/v1/models' },
+  ]) {
+    assert.equal(isOptionalBlockedPreflightScript(request(options)), false);
+  }
 });
 
 test('redirect is not followed or fulfilled', async () => {
@@ -135,6 +173,23 @@ async function fixture({
 test('preflight reaches a hydrated exact Chat page without a send', async () => {
   assert.deepEqual(await fixture(), {
     result: 'pass',
+    seen: [[target.origin + '/chat', 'GET']],
+  });
+});
+
+test('edge analytics is blocked before transport and does not fail a ready Chat page', async () => {
+  const html = `<script src="${edgeBeacon}"></script>`;
+  assert.deepEqual(await fixture({ html }), {
+    result: 'pass',
+    seen: [[target.origin + '/chat', 'GET']],
+  });
+});
+
+test('an unexpected remote script still fails even beside the blocked edge beacon', async () => {
+  const html = `<script src="${edgeBeacon}"></script>
+    <script src="https://static.cloudflareinsights.com/other.js"></script>`;
+  assert.deepEqual(await fixture({ html }), {
+    result: 'route-policy',
     seen: [[target.origin + '/chat', 'GET']],
   });
 });
