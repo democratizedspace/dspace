@@ -6,6 +6,20 @@ export const target = Object.freeze({
   model: 'qwen3-8b-instruct',
 });
 
+const optionalEdgeBeacon =
+  'https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092';
+
+// The staging edge adds this optional script to Chat HTML. Block the load;
+// never fetch or fulfill it in either Chat probe.
+export function isOptionalBlockedEdgeScript(request) {
+  return (
+    request.method() === 'GET' &&
+    request.resourceType() === 'script' &&
+    !request.isNavigationRequest() &&
+    request.url() === optionalEdgeBeacon
+  );
+}
+
 // Match rev37 tokenPlace.js: 120 seconds at its default 500 ms interval.
 const maxRetrievalPolls = 240;
 const liveEnvironment = 'dspace-staging-chat-live';

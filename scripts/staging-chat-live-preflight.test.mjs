@@ -5,11 +5,13 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import {
   forwardPreflight,
-  isOptionalBlockedPreflightScript,
   isPreflightRead,
   preflight,
 } from './staging-chat-live-preflight.mjs';
-import { target } from './staging-chat-live-contract.mjs';
+import {
+  isOptionalBlockedEdgeScript,
+  target,
+} from './staging-chat-live-contract.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(
@@ -74,7 +76,7 @@ test('only the observed non-navigation edge script GET is optional and it is nev
     isNavigationRequest: () => navigation,
   });
 
-  assert(isOptionalBlockedPreflightScript(request()));
+  assert(isOptionalBlockedEdgeScript(request()));
   assert.equal(isPreflightRead(edgeBeacon, 'GET'), false);
   for (const options of [
     { method: 'POST' },
@@ -92,7 +94,7 @@ test('only the observed non-navigation edge script GET is optional and it is nev
     { url: target.relay + '/api/v1/relay/servers/next' },
     { url: 'https://api.openai.com/v1/models' },
   ]) {
-    assert.equal(isOptionalBlockedPreflightScript(request(options)), false);
+    assert.equal(isOptionalBlockedEdgeScript(request(options)), false);
   }
 });
 

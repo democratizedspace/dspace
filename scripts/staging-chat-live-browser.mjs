@@ -1,4 +1,5 @@
 import {
+  isOptionalBlockedEdgeScript,
   newRelayGuard,
   target,
   verifyTarget,
@@ -48,6 +49,11 @@ export async function runBrowserProbe(
     await context.route('**/*', async (route) => {
       try {
         const req = route.request();
+        if (isOptionalBlockedEdgeScript(req)) {
+          // Optional only for readiness; explicitly block the request.
+          await route.abort('blockedbyclient');
+          return;
+        }
         const operation = guard.authorize({
           url: req.url(),
           method: req.method(),
