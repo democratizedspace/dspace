@@ -1,5 +1,9 @@
 import { pathToFileURL } from 'node:url';
-import { target, verifyTarget } from './staging-chat-live-contract.mjs';
+import {
+  isOptionalBlockedEdgeScript,
+  target,
+  verifyTarget,
+} from './staging-chat-live-contract.mjs';
 
 const paths = new Set([
   '/chat',
@@ -12,20 +16,6 @@ const paths = new Set([
 ]);
 const panel =
   '[data-testid="chat-panel"][data-provider="token-place"][data-hydrated="true"]';
-
-const optionalEdgeBeacon =
-  'https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092';
-
-// The staging edge adds this optional script to Chat HTML. Block the load;
-// do not send analytics traffic or let it stand in for Chat readiness.
-export function isOptionalBlockedPreflightScript(request) {
-  return (
-    request.method() === 'GET' &&
-    request.resourceType() === 'script' &&
-    !request.isNavigationRequest() &&
-    request.url() === optionalEdgeBeacon
-  );
-}
 
 export function isPreflightRead(input, method) {
   const url = new URL(input);
@@ -107,7 +97,7 @@ export async function preflight(
       try {
         const request = route.request();
         if (!isPreflightRead(request.url(), request.method())) {
-          if (!isOptionalBlockedPreflightScript(request)) {
+          if (!isOptionalBlockedEdgeScript(request)) {
             routingFailure ??= 'route-policy';
           }
           await route.abort('blockedbyclient');

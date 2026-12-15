@@ -22,9 +22,14 @@ const config = {
   },
   telemetry: { enabled: false },
 };
+const edgeBeacon =
+  'https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092';
+const unexpectedBeacon = edgeBeacon + '?unexpected=1';
 const fragment = (
-  mode
+  mode,
+  scriptUrl
 ) => `<!doctype html><meta name="dspace-build-revision" content="${target.revision}">
+${scriptUrl ? `<script src="${scriptUrl}"></script>` : ''}
 <style>.message-bubble, .chat-error, button, textarea { min-height: 20px; min-width: 50px; }</style>
 <div data-testid="chat-panel" data-provider="token-place" data-hydrated="true">
 <textarea aria-label="Chat message"></textarea><button type="button">Send</button>
@@ -58,8 +63,25 @@ async function fixture(mode) {
   });
   let checks = 0;
   const upstream = [];
+  const blocked = [];
+  const scriptUrl =
+    mode === 'edge-beacon'
+      ? edgeBeacon
+      : mode === 'unexpected-beacon'
+        ? unexpectedBeacon
+        : null;
+  const observedBrowser = {
+    newContext: async (options) => {
+      const context = await browser.newContext(options);
+      context.on('requestfailed', (request) => {
+        if (request.url() === scriptUrl)
+          blocked.push(request.failure()?.errorText);
+      });
+      return context;
+    },
+  };
   const run = () =>
-    runBrowserProbe(browser, {
+    runBrowserProbe(observedBrowser, {
       identity: async () => {
         ++checks;
         return [
@@ -75,7 +97,7 @@ async function fixture(mode) {
           return route.fulfill({
             status: 200,
             contentType: 'text/html',
-            body: fragment(mode),
+            body: fragment(mode, scriptUrl),
           });
         }
         upstream.push(op);
@@ -93,6 +115,20 @@ async function fixture(mode) {
       },
     });
   try {
+    if (scriptUrl) {
+      if (mode === 'edge-beacon') {
+        await run();
+        assert.equal(upstream.filter((op) => op === 'selection').length, 1);
+        assert.equal(upstream.filter((op) => op === 'dispatch').length, 1);
+        assert.equal(upstream.filter((op) => op === 'retrieve').length, 1);
+      } else {
+        await assert.rejects(run, /unexpected-browser-build-or-routing/);
+        assert.deepEqual(upstream, []);
+      }
+      assert.equal(blocked.length, 1);
+      assert.match(blocked[0], /^net::ERR_BLOCKED_BY_CLIENT(?:\.Inspector)?$/);
+      return;
+    }
     if (mode === 'pass') await run();
     else
       await assert.rejects(
@@ -109,6 +145,13 @@ async function fixture(mode) {
     await browser.close();
   }
 }
-for (const mode of ['pass', 'duplicate', 'provider-error', 'drift']) {
+for (const mode of [
+  'pass',
+  'duplicate',
+  'provider-error',
+  'drift',
+  'edge-beacon',
+  'unexpected-beacon',
+]) {
   test('browser fixture: ' + mode, { timeout: 30_000 }, () => fixture(mode));
 }
