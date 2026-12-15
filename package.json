@@ -85,7 +85,7 @@
     "jsdom": "^26.1.0",
     "minisearch": "^7.2.0",
     "prettier": "^3.4.2",
-    "prettier-plugin-svelte": "^2.10.1",
+    "prettier-plugin-svelte": "^4.2.0",
     "prism-svelte": "^0.5.0",
     "prismjs": "^1.30.0",
     "svelte": "5.57.3",
