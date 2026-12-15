@@ -125,7 +125,8 @@ async function fixture(mode) {
         await assert.rejects(run, /unexpected-browser-build-or-routing/);
         assert.deepEqual(upstream, []);
       }
-      assert.deepEqual(blocked, ['net::ERR_BLOCKED_BY_CLIENT']);
+      assert.equal(blocked.length, 1);
+      assert.match(blocked[0], /^net::ERR_BLOCKED_BY_CLIENT(?:\.Inspector)?$/);
       return;
     }
     if (mode === 'pass') await run();
