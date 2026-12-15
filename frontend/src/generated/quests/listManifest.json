@@ -1485,7 +1485,7 @@
     {
         "id": "energy/dWatt-1e8",
         "title": "Store a Colossal 100,000,000 dWatt",
-        "description": "Prove your dedication by collecting a staggering 100,000,000 dWatt.",
+        "description": "Plan the last charge and bring your energy reserve to 100,000,000 dWatt.",
         "image": "/assets/quests/dwatt_1e8_energy_megagrid.jpg",
         "requiresQuests": ["energy/dWatt-1e7"],
         "tree": "energy",
