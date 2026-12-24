@@ -95,7 +95,7 @@ Use a defined volume dimension and integer subunits (suggested millionths of a l
 volume units). Rates are rational quantities per second; carry integer remainders rather than rounding
 each read or repeatedly adding binary floating-point liters. Capacity, balance and desired level are
 nonnegative; desired level cannot exceed usable capacity. Enforce bounded integer arithmetic and
-reject invalid denominators, non-finite values, overflow, incompatible resource units or unsupported
+reject non-finite values, overflow, incompatible resource units or unsupported
 content definitions. If a wider integer type is needed, define a canonical serializable encoding and
 migration before persisting it. Visible liters or milliliters are display values, not a second
 source of truth.
@@ -125,6 +125,10 @@ One second (1,000 ms) is the base simulation step, not a UI polling mandate. A r
 elapsed active time from persisted checkpoints, advances full seconds and carries the partial-second
 remainder. Each run uses the same definition version and parameters throughout that checkpoint
 interval. Record explicit rate changes as boundaries, not retroactive edits to past time.
+
+Before calculating evaporation, require integer values with `numerator >= 0`,
+`denominator > 0`, `0 <= rateRemainder < denominator` and `0 <= timeRemainderMs < 1000`.
+Reject invalid inputs without advancing the checkpoint. A zero rate cannot qualify an observation.
 
 For a fixed-rate evaporation run, with elapsed active milliseconds `elapsedMs`, previous
 partial-second remainder `timeRemainderMs`, loss rate `numerator / denominator` volume units per second,
@@ -252,9 +256,24 @@ closure, hardening scores, documentation and generated manifests at implementati
 | Proposed quest                 | Player experience and completion evidence                                                                                                                                                                                          |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `aquaria/measure-water-level`  | Register a measured tank, explicitly fill it from an eligible measured source, and inspect its current/desired/max water volume. Verify the committed balance belongs to that instance.                                            |
-| `aquaria/observe-evaporation`  | Observe at least one active second with measurable loss; explain the difference between a continuous loss and a discrete action. Verify a fresh loss receipt after quest entry on the selected tank.                               |
+| `aquaria/observe-evaporation`  | Observe the first positive committed loss after quest entry on the selected tank. Explain how continuous loss differs from a discrete action.                                                                                      |
 | `aquaria/restore-water-level`  | Prepare an eligible refill source and complete a discrete measured top-off, checking the actual transferred quantity, target level, remaining source, and absence of overflow. Verify a fresh committed transfer on the same tank. |
 | `aquaria/maintain-water-level` | Revisit after elapsed time (including a closed-page or reload example), reconcile, and repeat the measured refill without replaying old loss. Verify distinct checkpoint/transfer evidence, not stockpiled generic items.          |
+
+On entry to a loss gate, reconcile through the entry time and atomically save the selected
+tank ID, run ID, quest attempt ID and resulting checkpoint sequence as the baseline.
+Require a positive rate and available water. A rate of 1/4 unit per second with zero
+remainder takes four active seconds to register the first unit. Zero-loss checkpoints
+advance time without completing the gate.
+
+For that attempt, save the first later checkpoint with `actualLoss > 0` as a bounded
+receipt in the same transaction as the water change. Include the three IDs, previous and
+new sequence numbers, interval boundaries and actual loss. Require the previous sequence
+to be at least the baseline and the interval to start at or after entry. Advance quest
+progress and mark the receipt consumed atomically with that write. Retries and duplicate
+delivery cannot grant progress twice. Keep one receipt per gate and attempt, replacing it
+on a new attempt. A tank or run change requires a fresh baseline. Test failed commits,
+stale receipts, zero rates, negative numerators and denominators at or below zero.
 
 A quest gate must refer to the selected aquarium and actual committed post-entry event/checkpoint,
 not merely possession of the correct bucket or a stale temperature-reading item. Extend the
