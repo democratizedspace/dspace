@@ -33,9 +33,9 @@ this direction explicit; it does not commit to shipping any of the later gamepla
 1. **Earth and the home.** Build a foundation through practical quests, energy, fabrication,
    aquaria, agriculture, resource storage and everyday infrastructure.
 2. **Sustainable systems and closed resource loops.** Expand the base into interconnected systems
-   that can account for the resources they consume and create over time. The tentative v3.2.0 scope
-   includes base-building and a measured aquarium water-volume pilot; these are foundations, not
-   a complete ecosystem or space-habitat simulation.
+   that can account for the resources they consume and create over time. For example, a home
+   could use solar power to pump water from storage to a garden. Keeping the garden supplied
+   would depend on both available energy and stored water.
 3. **Access to orbit.** Progress toward in-game launch vehicles and travel from Earth into orbit.
    The current educational model-rocketry content is not playable orbital or space-based suborbital
    travel; the latter remains future gameplay.
