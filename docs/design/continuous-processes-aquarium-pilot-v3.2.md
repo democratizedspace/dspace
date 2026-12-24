@@ -134,7 +134,8 @@ Validate both rates first. If the conversion overflows or is not integral, rejec
 the change without altering the old checkpoint or rate. Otherwise commit the
 boundary, old and new versions, exact conversion policy, converted remainder and
 updated balances atomically. Subsequent elapsed time uses the new version.
-Test that 1/4 becomes 2/8 and that a switch from 1/4 to thirds is rejected.
+With old denominator 4 and stored remainder 1, test that denominator 8 yields remainder 2
+and denominator 3 is rejected. With stored remainder 0, both changes yield remainder 0.
 
 Before calculating evaporation, require integer values with `numerator >= 0`,
 `denominator > 0`, `0 <= rateRemainder < denominator` and `0 <= timeRemainderMs < 1000`.
