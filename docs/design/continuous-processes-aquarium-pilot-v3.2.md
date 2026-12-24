@@ -126,6 +126,16 @@ elapsed active time from persisted checkpoints, advances full seconds and carrie
 remainder. Each run uses the same definition version and parameters throughout that checkpoint
 interval. Record explicit rate changes as boundaries, not retroactive edits to past time.
 
+Apply a version change only at a whole active-second boundary. If a second is in
+progress, finish it at the old rate before switching. Reconcile to that boundary
+under the old version, then convert the remaining fraction exactly with checked
+integer arithmetic: `newRemainder = rateRemainder * newDenominator / oldDenominator`.
+Validate both rates first. If the conversion overflows or is not integral, reject
+the change without altering the old checkpoint or rate. Otherwise commit the
+boundary, old and new versions, exact conversion policy, converted remainder and
+updated balances atomically. Subsequent elapsed time uses the new version.
+Test that 1/4 becomes 2/8 and that a switch from 1/4 to thirds is rejected.
+
 Before calculating evaporation, require integer values with `numerator >= 0`,
 `denominator > 0`, `0 <= rateRemainder < denominator` and `0 <= timeRemainderMs < 1000`.
 Reject invalid inputs without advancing the checkpoint. A zero rate cannot qualify an observation.
