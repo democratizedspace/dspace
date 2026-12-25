@@ -47,14 +47,11 @@ try {
                                 description:
                                         'A space exploration idle game where you gradually build up your skillset and eventually proliferate throughout the solar system.',
                         }}
-                        extend={{
-                                // extending the default link tags
-                                link: [{ rel: 'icon', href: '/favicon.ico' }],
-                        }}
                 />
 		<meta charset="UTF-8" />
                 <meta name="viewport" content="width=device-width" />
                 <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+                <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
                 <meta name="generator" content={Astro.generator} />
                 {buildRevision && <meta name="dspace-build-revision" content={buildRevision} />}
                 <script is:inline>

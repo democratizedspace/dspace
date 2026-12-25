@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 822 722" role="img" aria-labelledby="title desc">
+  <title id="title">DSPACE logo</title>
+  <desc id="desc">Green rocket lifting above a green planetary horizon, with dark hull outlines, on a transparent background.</desc>
+  <!-- Editable vector interpretation of the original DSPACE artwork, preserving its canvas and landmarks. -->
+  <g id="planet">
+    <path fill="#019b16" d="M102 716 A304 292 0 0 1 710 716 Z"/>
+  </g>
+  <g id="rocket" stroke="#081b0b" stroke-linecap="round" stroke-linejoin="round">
+    <g id="fins" fill="#019c16" stroke-width="7">
+      <path id="left-fin" d="M365 226 318 272 Q313 280 318 293 Q324 344 318 390 L323 409 379 356Z"/>
+      <path id="right-fin" d="M447 226 494 272 Q499 280 494 293 Q488 344 494 390 L489 409 433 356Z"/>
+      <path fill="none" stroke-width="5" d="M320 399 367 358 M492 399 445 358"/>
+    </g>
+    <g id="hull">
+      <path id="rocket-shell" fill="#019f16" stroke-width="8" d="M406 5 C394 5 370 42 360 81 Q351 104 358 135 C367 209 378 295 386 391 L406 414 426 391 C434 295 445 209 454 135 Q461 104 452 81 C442 42 418 5 406 5Z"/>
+      <path id="nose-seam" fill="none" stroke-width="8" d="M360 98 C366 76 445 76 452 98"/>
+      <path id="tail" fill="#006d14" stroke-width="4.5" d="M391 391 421 391 406 411Z"/>
+    </g>
+  </g>
+</svg>
