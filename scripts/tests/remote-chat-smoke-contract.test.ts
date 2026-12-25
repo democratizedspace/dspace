@@ -1,7 +1,14 @@
 import { EventEmitter } from 'node:events';
-import { mkdtemp, readFile, stat, utimes, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  stat,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -417,6 +424,53 @@ describe('remote chat smoke result contract', () => {
     });
     expect(outcome).toEqual({ kind: 'publication-failure', exitCode: 1 });
   });
+
+  it.each([true, false])(
+    'isolates scheduled Playwright output and cleans it up (completed=%s)',
+    async (completed) => {
+      const directory = await mkdtemp(join(tmpdir(), 'dspace-chat-result-'));
+      const resultFile = join(directory, 'result.json');
+      await writeFile(resultFile, 'existing-result\n');
+      let evidenceDirectory = '';
+      const outcome = await runSmoke(options(resultFile), {
+        spawnImpl: (_command, args, settings) => {
+          const markerFile =
+            settings.env.DSPACE_REMOTE_CHAT_SMOKE_COMPLETION_FILE;
+          evidenceDirectory = dirname(markerFile);
+          const output = join(evidenceDirectory, 'artifacts');
+          expect(args).toEqual([
+            './node_modules/@playwright/test/cli.js',
+            'test',
+            'e2e/remote-chat-smoke.spec.ts',
+            '--project=chromium',
+            '--output',
+            output,
+            '--reporter=list',
+          ]);
+          const child = new EventEmitter();
+          queueMicrotask(async () => {
+            await mkdir(output);
+            await writeFile(join(output, '.last-run.json'), '{}');
+            if (completed) await writeRemoteChatSmokeCompletion(markerFile);
+            child.emit('close', 0, null);
+          });
+          return child as never;
+        },
+      });
+      await expect(stat(evidenceDirectory)).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+      if (completed) {
+        expect(outcome).toEqual({ kind: 'completed', exitCode: 0 });
+        expect(JSON.parse(await readFile(resultFile, 'utf8')).passed).toBe(
+          true
+        );
+      } else {
+        expect(outcome).toEqual({ kind: 'incomplete', exitCode: 1 });
+        expect(await readFile(resultFile, 'utf8')).toBe('existing-result\n');
+      }
+    }
+  );
 
   it('keeps legacy execution serial, intercepted, mutation-disabled, and output-free', async () => {
     let invocation:
