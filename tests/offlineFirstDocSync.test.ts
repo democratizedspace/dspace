@@ -2,15 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-function readPrecacheRoutes(): string[] {
-    const swPath = path.resolve(__dirname, '../frontend/public/service-worker.js');
+function readPrecacheRoutes(file = 'service-worker.js'): string[] {
+    const swPath = path.resolve(__dirname, '../frontend/public', file);
     const swSource = fs.readFileSync(swPath, 'utf8');
     const precacheMatch = swSource.match(/const PRECACHE_URLS = \[(.*?)\];/s);
     if (!precacheMatch) {
         throw new Error('Could not locate PRECACHE_URLS definition in service worker');
     }
     const arrayLiteral = `[${precacheMatch[1]}]`;
-    const jsonLiteral = arrayLiteral.replace(/'/g, '"');
+    const jsonLiteral = arrayLiteral.replace(/'/g, '"').replace(/,\s*\]$/, ']');
     const parsed = JSON.parse(jsonLiteral) as string[];
     return parsed.map((route) => route.trim());
 }
@@ -35,6 +35,7 @@ describe('offline-first runbook', () => {
         const { routes: documentedRoutes, line } = readDocumentedRoutes();
 
         expect(documentedRoutes).toEqual(precacheRoutes);
+        expect(readPrecacheRoutes('service-worker.template.js')).toEqual(precacheRoutes);
 
         const wildcardRoutes = documentedRoutes.filter((route) => route.includes('*'));
         expect(wildcardRoutes, `Unexpected wildcard route in documentation: ${line}`).toHaveLength(0);

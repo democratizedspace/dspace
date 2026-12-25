@@ -111,6 +111,7 @@ export default defineConfig({
       'frontend/__tests__/buildInfo.test.js',
       'frontend/__tests__/customBackup.test.js',
       'frontend/__tests__/healthEndpoint.test.js',
+      'frontend/__tests__/Logo.test.js',
       'frontend/__tests__/Quests.test.js',
       'frontend/__tests__/gameState/common.test.js',
       'frontend/__tests__/ShoppingForm.test.js',

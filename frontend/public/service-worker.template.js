@@ -16,7 +16,13 @@ const MAX_CACHE_HISTORY = 2;
 // Keep config flags on a runtime, network-first path so updates flow without waiting for a cache
 // version bump. The install handler warms the runtime cache to support offline boots.
 const CONFIG_PATH = '/config.json';
-const PRECACHE_URLS = ['/manifest.webmanifest', '/favicon.ico', '/assets/logo.png'];
+const PRECACHE_URLS = [
+    '/manifest.webmanifest',
+    '/favicon.ico',
+    '/assets/logo.png',
+    '/favicon.svg',
+    '/assets/logo.svg',
+];
 const RUNTIME_MATCHERS = [/^\/quests\//, /^\/assets\//, /^\/docs\//, /^\/_astro\//];
 const NAVIGATION_FALLBACK = '/';
 const ASSET_EXTENSIONS = [/\.css(\?.*)?$/i, /\.js(\?.*)?$/i];
