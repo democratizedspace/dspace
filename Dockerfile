@@ -22,6 +22,12 @@ RUN apt-get update \
         libpango1.0-dev \
         pkg-config \
         python3 \
+    # Refresh affected Bookworm packages inherited from the immutable Node base.
+    # Debian security fixes are available on both native architectures.
+    && apt-get install -y --no-install-recommends \
+        libexpat1 libexpat1-dev \
+        libpam-modules libpam-modules-bin libpam-runtime libpam0g \
+        libzstd1 login passwd \
     && rm -rf /var/lib/apt/lists/* \
     && ln -sf python3 /usr/bin/python \
     && for attempt in 1 2 3 4 5; do \
@@ -99,6 +105,18 @@ RUN apt-get update \
         libexpat1 \
         libpixman-1-0 \
         libpng16-16 \
+    # Check the final runtime package versions with Debian ordering (including epochs).
+    && for requirement in \
+        libexpat1=2.5.0-1+deb12u6 libexpat1-dev=2.5.0-1+deb12u6 \
+        libpam-modules=1.5.2-6+deb12u3 libpam-modules-bin=1.5.2-6+deb12u3 \
+        libpam-runtime=1.5.2-6+deb12u3 libpam0g=1.5.2-6+deb12u3 \
+        libzstd1=1.5.4+dfsg2-5+deb12u1 \
+        login=1:4.13.1+dfsg1-0+deb12u1 passwd=1:4.13.1+dfsg1-0+deb12u1; do \
+        package="${requirement%%=*}"; minimum="${requirement#*=}"; \
+        actual="$(dpkg-query -W -f='${Version}' "$package")" \
+            && dpkg --compare-versions "$actual" ge "$minimum" \
+            || { echo "Missing Debian security fix: $package (minimum $minimum)" >&2; exit 1; }; \
+    done \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /app \
     && chown node:node /app
