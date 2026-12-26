@@ -11,7 +11,14 @@ const guard = dockerfile
   .match(/for requirement in [\s\S]*?\bdone\b/)![0];
 const requirements = [...guard.matchAll(/([\w-]+)=([\d:][^\s;]*)/g)];
 
-describe.skipIf(process.platform !== 'linux')(
+const missingDebianPackageTools =
+  process.platform !== 'linux' ||
+  ['dpkg', 'dpkg-query'].some((tool) => {
+    const { error } = spawnSync(tool, ['--version']);
+    return error && 'code' in error && error.code === 'ENOENT';
+  });
+
+describe.skipIf(missingDebianPackageTools)(
   'Debian runtime package guard',
   () => {
     it.each([
