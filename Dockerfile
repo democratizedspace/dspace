@@ -113,7 +113,9 @@ RUN apt-get update \
         libzstd1=1.5.4+dfsg2-5+deb12u1 \
         login=1:4.13.1+dfsg1-0+deb12u1 passwd=1:4.13.1+dfsg1-0+deb12u1; do \
         package="${requirement%%=*}"; minimum="${requirement#*=}"; \
-        actual="$(dpkg-query -W -f='${Version}' "$package")" \
+        status="$(dpkg-query -W -f='${Status}' "$package")" \
+            && [ "$status" = "install ok installed" ] \
+            && actual="$(dpkg-query -W -f='${Version}' "$package")" \
             && dpkg --compare-versions "$actual" ge "$minimum" \
             || { echo "Missing Debian security fix: $package (minimum $minimum)" >&2; exit 1; }; \
     done \
