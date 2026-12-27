@@ -657,3 +657,51 @@ test.describe('Chat compose input methods', () => {
         });
     }
 });
+
+test('preserves safe assistant markdown while stripping executable markup', async ({
+    page,
+    context,
+    baseURL,
+}) => {
+    if (!baseURL) throw new Error('Expected an isolated local Playwright web server');
+    const appOrigin = new URL(baseURL);
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(appOrigin.hostname)) {
+        throw new Error('Chat sanitization checks must run against loopback only');
+    }
+    await context.route('**/*', (route) => {
+        if (new URL(route.request().url()).origin === appOrigin.origin) {
+            return route.continue();
+        }
+        return route.abort('blockedbyclient');
+    });
+    await clearUserData(page);
+    await seedOpenAIChatState(page);
+    await page.addInitScript((reply) => {
+        // @ts-expect-error test hook for OpenAI client
+        window.__DSpaceOpenAIClient = function () {
+            return {
+                responses: {
+                    create: async () => {
+                        await new Promise((resolve) => setTimeout(resolve, 750));
+                        return { output_text: reply } as const;
+                    },
+                },
+            };
+        };
+    }, ['**Safe reply** with [documentation](/docs/about).', '', '<img src="data:image/png;base64,eA==" onerror="document.documentElement.dataset.chatSanitizerFailure=1">', '<script>document.documentElement.dataset.chatSanitizerFailure=1</script>', '<a href="javascript:void(0)">Unsafe link</a>'].join('\n'));
+    const { chatPanel, spinner } = await sendMessage(page, 'Check sanitized assistant output');
+    const message = chatPanel
+        .locator('.message-bubble.assistant')
+        .filter({ hasText: 'Safe reply' });
+
+    await expect(message.locator('strong')).toHaveText('Safe reply');
+    await expect(message.getByRole('link', { name: 'documentation' })).toHaveAttribute(
+        'href',
+        '/docs/about'
+    );
+    await expect(message.locator('img')).toHaveCount(1);
+    await expect(message.locator('script, [onerror], [href^="javascript:"]')).toHaveCount(0);
+    await expect(message.getByText('Unsafe link')).toBeVisible();
+    await expect(spinner).not.toBeVisible();
+    await expect(page.locator('html')).not.toHaveAttribute('data-chat-sanitizer-failure', '1');
+});
