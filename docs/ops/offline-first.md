@@ -8,8 +8,9 @@ both the app shell and worker invalidate caches in lockstep.
 
 ## Cache Responsibilities
 
-- **Precache routes**: `/manifest.webmanifest`, `/favicon.ico`, and `/assets/logo.png` to keep
-  install metadata and icons available offline. HTML documents are fetched with a strict
+- **Precache routes**: `/manifest.webmanifest`, `/favicon.ico`, `/assets/logo.png`, `/favicon.svg`, and `/assets/logo.svg`
+  to keep install metadata and icons available offline. The vector assets are preferred for in-game
+  branding; legacy ICO/PNG paths remain available for older clients and persisted placeholder references. HTML documents are fetched with a strict
   network-first strategy (`cache: 'no-store'`) and cached opportunistically for offline navigation.
   Quest detail pages (`/quests/*`) are cached on demand after their first visit via the runtime
   cache. Precaching runs during the `install` event using a versioned cache name, e.g.

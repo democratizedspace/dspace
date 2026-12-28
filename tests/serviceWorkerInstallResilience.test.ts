@@ -90,7 +90,12 @@ describe('service worker install resilience', () => {
             const url = typeof input === 'string' ? input : input.url ?? String(input);
 
             fetchLog.push(url);
-            if (url.includes('manifest') || url.includes('favicon') || url.includes('logo.png')) {
+            if (
+                url.includes('manifest') ||
+                url.includes('favicon') ||
+                url.includes('logo.png') ||
+                url.includes('logo.svg')
+            ) {
                 return new FakeResponse(404);
             }
 
@@ -141,7 +146,15 @@ describe('service worker install resilience', () => {
 
         await expect(Promise.all(waitUntilPromises)).resolves.toBeDefined();
 
-        expect(fetchLog.some((url) => url.includes('manifest'))).toBe(true);
+        expect(fetchLog).toEqual(
+            expect.arrayContaining([
+                '/manifest.webmanifest',
+                '/favicon.ico',
+                '/assets/logo.png',
+                '/favicon.svg',
+                '/assets/logo.svg',
+            ])
+        );
 
         const cachedEntries = Array.from(cachesStore.values()).flatMap((cache) =>
             Array.from(cache.store.keys())

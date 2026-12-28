@@ -141,7 +141,12 @@ describe('service worker navigation cache hygiene', () => {
                 return new FakeResponse(200, '{}', { 'content-type': 'application/json' });
             }
 
-            if (url.includes('manifest') || url.includes('favicon') || url.includes('logo.png')) {
+            if (
+                url.includes('manifest') ||
+                url.includes('favicon') ||
+                url.includes('logo.png') ||
+                url.includes('logo.svg')
+            ) {
                 return new FakeResponse(200, '', { 'content-type': 'image/png' });
             }
 

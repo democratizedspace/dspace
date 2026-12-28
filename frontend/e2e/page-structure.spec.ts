@@ -21,7 +21,21 @@ test.describe('Page Layout Structure', () => {
         await expect(logo).toBeVisible();
         // Use regex for alt text since it might change
         await expect(logo).toHaveAttribute('alt', /rocket|DSPACE|logo/i);
-        await expect(logo).toHaveAttribute('src', /.*logo\.png$/);
+        await expect(logo).toHaveAttribute('src', '/assets/logo.svg');
+        await expect(logo).toHaveAttribute('width', '822');
+        await expect(logo).toHaveAttribute('height', '722');
+        await expect
+            .poll(() =>
+                logo.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)
+            )
+            .toBe(true);
+        await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute(
+            'href',
+            '/favicon.svg'
+        );
+        const favicon = await page.request.get('/favicon.svg');
+        expect(favicon.ok()).toBe(true);
+        expect(favicon.headers()['content-type']).toContain('image/svg+xml');
 
         // Verify title
         const title = page.locator('.text-gradient.title');
