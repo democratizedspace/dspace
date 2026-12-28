@@ -667,7 +667,9 @@ describe('exact preview config signed storage redirect', () => {
       expect(configRequests).toBe(expectedAttempts);
       expect(storageRequests).toBe(expectedAttempts);
       expect(abortedBodies).toBe(scenario === 'recover' ? 1 : 4);
-    }
+    },
+    // Exhaustion intentionally uses all 7s of production backoff plus four read deadlines.
+    20_000
   );
 
   it.each([
