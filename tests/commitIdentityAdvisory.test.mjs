@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
+import { devNull } from 'node:os';
 import {
   apiClient,
   categories,
@@ -118,6 +119,81 @@ const prGet = async (path) =>
 
 test('expected identity; arbitrary authors are preserved', () => {
   assert.ok(has(inspect(commit()), 'EXPECTED_COMMITTER'));
+});
+
+test('repository policy accepts the maintainer-approved display name only', () => {
+  const repositoryPolicy = JSON.parse(
+    readFileSync(
+      new URL('../.github/commit-identity-policy.json', import.meta.url),
+      'utf8'
+    )
+  );
+  const entries = policyEntries(repositoryPolicy, repo);
+  const reviewedName = 'futuroptimist';
+  const reviewedEmail = '80668851+futuroptimist@users.noreply.github.com';
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].accountId, 80668851);
+  assert.equal(entries[0].login, reviewedName);
+  assert.ok(entries[0].nameSha256 === digest(reviewedName));
+  assert.ok(entries[0].emailSha256 === digest(reviewedEmail));
+  const contributing = readFileSync(
+    new URL('../CONTRIBUTING.md', import.meta.url),
+    'utf8'
+  );
+  assert.ok(contributing.includes(`${reviewedName} <${reviewedEmail}>`));
+  assert.ok(
+    contributing.includes(`git config --local user.name "${reviewedName}"`)
+  );
+  assert.ok(
+    contributing.includes(`git config --local user.email "${reviewedEmail}"`)
+  );
+  assert.ok(contributing.includes('git var GIT_AUTHOR_IDENT'));
+  assert.ok(contributing.includes('git var GIT_COMMITTER_IDENT'));
+
+  for (const [name, expected] of [
+    [reviewedName, 'EXPECTED_COMMITTER'],
+    ['Daniel Smith', 'COMMITTER_IDENTITY_MISMATCH'],
+  ]) {
+    const { lines, emit } = capture();
+    inspectCommit(
+      commit({
+        commit: {
+          author: { name: poison, email: poison },
+          committer: { name, email: reviewedEmail },
+        },
+        committer: { id: 80668851, type: 'User', login: reviewedName },
+      }),
+      entries,
+      emit
+    );
+    privateOutput(lines);
+    assert.ok(has(lines, expected));
+  }
+});
+
+test('mailmap normalizes only the exact historical name and noreply pair', () => {
+  const reviewedEmail = '80668851+futuroptimist@users.noreply.github.com';
+  const oldPair = `Daniel Smith <${reviewedEmail}>`;
+  const canonical = `futuroptimist <${reviewedEmail}>`;
+  const other = 'Daniel Smith <other@example.invalid>';
+  const unrelated = `Other Contributor <${reviewedEmail}>`;
+  const result = spawnSync('git', ['check-mailmap', '--stdin'], {
+    cwd: new URL('../', import.meta.url),
+    input: [oldPair, canonical, other, unrelated].join('\n') + '\n',
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_CONFIG_GLOBAL: devNull,
+    },
+  });
+  assert.equal(result.status, 0);
+  const mapped = result.stdout.trimEnd().split(/\r?\n/);
+  assert.ok(
+    JSON.stringify(mapped) ===
+      JSON.stringify([canonical, canonical, other, unrelated]),
+    'only the exact old name/address pair should normalize'
+  );
 });
 test('expected account, name or email anchors detect mismatches', () => {
   for (const value of [
