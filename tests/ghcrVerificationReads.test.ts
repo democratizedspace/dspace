@@ -578,6 +578,98 @@ describe('exact preview config signed storage redirect', () => {
     }
   );
 
+  it.each(['recover', 'exhaust'])(
+    'real redirected config-body stalls %s within the original read deadline',
+    async (scenario) => {
+      const { responses, expected } = imageFixture();
+      let tokenRequests = 0;
+      let configRequests = 0;
+      let storageRequests = 0;
+      let abortedBodies = 0;
+      await useLoopback(
+        async (req, res) => {
+          const url = new URL(req.url!, 'http://127.0.0.1');
+          const path = decodeURIComponent(url.pathname).replace(
+            '/v2/democratizedspace/dspace-preview',
+            ''
+          );
+          if (path === '/token') {
+            tokenRequests += 1;
+            res.end(fixtureTokenJson);
+            return;
+          }
+          if (path === '/storage-config') {
+            storageRequests += 1;
+            expect(req.headers.authorization).toBeUndefined();
+            expect(req.headers.cookie).toBeUndefined();
+            const config = responses.get(
+              `/blobs/${url.searchParams.get('digest')}`
+            )!();
+            const wire = await config.text();
+            res.setHeader('content-length', Buffer.byteLength(wire));
+            if (scenario === 'exhaust' || storageRequests === 1) {
+              res.once('close', () => {
+                if (!res.writableEnded) abortedBodies += 1;
+              });
+              res.write(wire.slice(0, 2));
+              return;
+            }
+            res.end(wire);
+            return;
+          }
+          if (path.startsWith('/blobs/')) {
+            configRequests += 1;
+            const params = new URLSearchParams({
+              digest: path.slice(7),
+              signature: 'fixture-signature',
+            });
+            res
+              .writeHead(307, {
+                location: `${storage}/storage-config?${params}`,
+              })
+              .end();
+            return;
+          }
+          const response = responses.get(
+            path === `/manifests/${previewAuth.tag}`
+              ? `/manifests/${auth.tag}`
+              : path
+          )!();
+          res.setHeader(
+            'docker-content-digest',
+            response.headers.get('docker-content-digest')!
+          );
+          res.end(await response.text());
+        },
+        async (fetchImpl) => {
+          const result = inspectImage({
+            ...previewAuth,
+            fetchImpl,
+            timeoutMs: 300,
+          });
+          if (scenario === 'recover')
+            await expect(result).resolves.toEqual(expected);
+          else
+            await expect(result).rejects.toMatchObject({
+              code: 'timeout',
+              message:
+                'GHCR verification blob: request deadline exceeded; exhausted 4 attempts',
+            });
+          // Socket close follows the rejected fetch on a later event-loop turn.
+          await vi.waitFor(
+            () => expect(abortedBodies).toBe(scenario === 'recover' ? 1 : 4),
+            { timeout: 2000 }
+          );
+        }
+      );
+      expect(tokenRequests).toBe(1);
+      const expectedAttempts = scenario === 'recover' ? 3 : 4;
+      expect(configRequests).toBe(expectedAttempts);
+      expect(storageRequests).toBe(expectedAttempts);
+      expect(abortedBodies).toBe(scenario === 'recover' ? 1 : 4);
+    }
+  );
+
   it.each([
     'http://pkg-containers.githubusercontent.com/fixture?signature=fixture',
     'https://pkg-containers.githubusercontent.com.evil.invalid/fixture?signature=fixture',
