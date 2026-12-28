@@ -91,11 +91,11 @@ importers:
         specifier: ^7.2.0
         version: 7.2.0
       prettier:
-        specifier: ^3.4.2
-        version: 3.8.1
+        specifier: ^3.10.2
+        version: 3.10.2
       prettier-plugin-svelte:
         specifier: ^2.10.1
-        version: 2.10.1(prettier@3.8.1)(svelte@5.57.3(@typescript-eslint/types@8.72.2))
+        version: 2.10.1(prettier@3.10.2)(svelte@5.57.3(@typescript-eslint/types@8.72.2))
       prism-svelte:
         specifier: ^0.5.0
         version: 0.5.0
@@ -293,11 +293,11 @@ importers:
         specifier: ^4.0.7
         version: 4.0.9(postcss@8.5.33)
       prettier:
-        specifier: 3.8.1
-        version: 3.8.1
+        specifier: 3.10.2
+        version: 3.10.2
       prettier-plugin-svelte:
         specifier: ^3.4.0
-        version: 3.4.0(prettier@3.8.1)(svelte@5.57.3(@typescript-eslint/types@8.72.2))
+        version: 3.4.0(prettier@3.10.2)(svelte@5.57.3(@typescript-eslint/types@8.72.2))
       prism-svelte:
         specifier: ^0.5.0
         version: 0.5.0
@@ -3660,6 +3660,7 @@ packages:
   glob@13.0.6:
     resolution: {integrity: sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   global-directory@4.0.1:
     resolution: {integrity: sha512-wHTUcDUoZ1H5/0iVqEudYW4/kAlN5cZ3j/bXn0Dpbizl9iaUVeWSHqiOjsgk6OW2bkLclbBjzewBz6weQ1zA2Q==}
@@ -5129,8 +5130,8 @@ packages:
       prettier: ^3.0.0
       svelte: ^3.2.0 || ^4.0.0-next.0 || ^5.0.0-next.0
 
-  prettier@3.8.1:
-    resolution: {integrity: sha512-UOnG6LftzbdaHZcKoPFtOcCKztrQ57WkHDeRD9t/PTQtmT0NHSeWWepj6pS0z/N7+08BHFDQVUrfmfMRcZwbMg==}
+  prettier@3.10.2:
+    resolution: {integrity: sha512-VQGIFOC0JNYLvfT57+Tre9wvgpc1Njx0JcnTDwRD6IFQGPTfPMghvi2A7gSwa/I0emKTK4KpBIN4mWYHyCDNDQ==}
     engines: {node: '>=14'}
     hasBin: true
 
@@ -12167,17 +12168,17 @@ snapshots:
 
   prelude-ls@1.2.1: {}
 
-  prettier-plugin-svelte@2.10.1(prettier@3.8.1)(svelte@5.57.3(@typescript-eslint/types@8.72.2)):
+  prettier-plugin-svelte@2.10.1(prettier@3.10.2)(svelte@5.57.3(@typescript-eslint/types@8.72.2)):
     dependencies:
-      prettier: 3.8.1
+      prettier: 3.10.2
       svelte: 5.57.3(@typescript-eslint/types@8.72.2)
 
-  prettier-plugin-svelte@3.4.0(prettier@3.8.1)(svelte@5.57.3(@typescript-eslint/types@8.72.2)):
+  prettier-plugin-svelte@3.4.0(prettier@3.10.2)(svelte@5.57.3(@typescript-eslint/types@8.72.2)):
     dependencies:
-      prettier: 3.8.1
+      prettier: 3.10.2
       svelte: 5.57.3(@typescript-eslint/types@8.72.2)
 
-  prettier@3.8.1: {}
+  prettier@3.10.2: {}
 
   pretty-date@0.2.0: {}
 
