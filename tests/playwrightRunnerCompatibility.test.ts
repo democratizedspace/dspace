@@ -210,9 +210,18 @@ describe('PR browser validation admission', () => {
   function assertAdmission(workflow, file: string) {
     expect(workflow.on).toEqual({
       push: { branches: ['v3', 'main'] },
-      pull_request: file === 'ci.yml' ? { branches: ['v3', 'main'] } : null,
+      pull_request:
+        file === 'ci.yml' ? { branches: ['v3', 'main', 'v3.3'] } : null,
     });
   }
+  it('requires v3.3 PR admission without expanding the push trigger', () => {
+    const workflow = readWorkflow('ci.yml');
+    workflow.on.pull_request.branches = ['v3', 'main'];
+    expect(() => assertAdmission(workflow, 'ci.yml')).toThrow();
+    const push = readWorkflow('ci.yml');
+    push.on.push.branches.push('v3.3');
+    expect(() => assertAdmission(push, 'ci.yml')).toThrow();
+  });
   for (const file of ['ci.yml', 'tests.yml']) {
     it(`${file} retains unfiltered PR and protected branch validation`, () => {
       assertAdmission(readWorkflow(file), file);

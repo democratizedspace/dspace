@@ -142,9 +142,9 @@ const canonicalContext = {
 };
 
 describe('ci-image.yml triggers', () => {
-  it('keeps ordinary branch coverage on main and v3, with no tag-push trigger', () => {
+  it('validates v3.3 PRs without expanding ordinary branch publication or tag-push triggers', () => {
     expect(workflow.on.push.branches).toEqual(['v3', 'main']);
-    expect(workflow.on.pull_request.branches).toEqual(['v3', 'main']);
+    expect(workflow.on.pull_request.branches).toEqual(['v3', 'main', 'v3.3']);
     expect(workflow.on.push.tags).toBeUndefined();
   });
 
@@ -328,6 +328,8 @@ describe('ci-image.yml "image" job (ordinary branch publish path)', () => {
     expect(ordinary('pull_request', 'refs/pull/7/merge')).toBe(false);
     expect(ordinary('push', 'refs/tags/v3.1.0')).toBe(false);
     expect(ordinary('workflow_dispatch', 'refs/heads/topic')).toBe(false);
+    expect(ordinary('workflow_dispatch', 'refs/heads/v3.3')).toBe(false);
+    expect(ordinary('push', 'refs/heads/v3.3')).toBe(false);
     expect(ordinary('workflow_dispatch', 'refs/heads/main', 'v3.1.0')).toBe(
       false
     );
@@ -343,6 +345,38 @@ describe('ci-image.yml "image" job (ordinary branch publish path)', () => {
     expect(source.run).toContain(
       '[[ "$SOURCE_BRANCH" == main || "$SOURCE_BRANCH" == v3 ]]'
     );
+    expect(source.run).toContain(
+      'if [[ "$GITHUB_EVENT_NAME" != pull_request || "$SOURCE_BRANCH" != v3.3 ]]; then'
+    );
+  });
+
+  it('allows v3.3 native source resolution only on pull requests', () => {
+    const source = findSteps(workflow.jobs['publisher-source']).find(
+      (step) => step.id === 'source'
+    );
+    const guard = source.run.slice(
+      0,
+      source.run.indexOf('sha="$(git rev-parse HEAD)"')
+    );
+    for (const [branch, event, permitted] of [
+      ['v3.3', 'pull_request', true],
+      ['v3.3', 'push', false],
+      ['v3.3', 'workflow_dispatch', false],
+      ['V3.3', 'pull_request', false],
+      ['main', 'push', true],
+      ['v3', 'workflow_dispatch', true],
+      ['other', 'pull_request', false],
+    ] as const) {
+      const result = spawnSync('bash', ['-c', guard], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          SOURCE_BRANCH: branch,
+          GITHUB_EVENT_NAME: event,
+        },
+      });
+      expect(result.status === 0, branch + ' / ' + event).toBe(permitted);
+    }
   });
 
   it('continues after a skipped manual ancestor only when immediate dependencies succeed', () => {

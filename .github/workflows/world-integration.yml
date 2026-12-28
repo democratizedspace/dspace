@@ -1,0 +1,25 @@
+name: World integration contract
+on:
+  pull_request:
+    branches: [v3.3]
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/checkout@v4
+        with:
+          repository: democratizedspace/world
+          ref: 0299afcda02ed2d53edb3789d1fae8b654aa0480
+          path: .world-contract-source
+          lfs: false
+          persist-credentials: false
+      - run: node --test tests/worldPreviewHost.test.mjs
+      - run: node scripts/verify-world-integration.mjs .world-contract-source

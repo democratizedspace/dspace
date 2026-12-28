@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, v3.3]
 jobs:
   lychee:
     runs-on: ubuntu-24.04

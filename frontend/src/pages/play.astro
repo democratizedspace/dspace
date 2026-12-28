@@ -1,0 +1,22 @@
+---
+import Page from '../components/Page.astro';
+import WorldQuestProjection from '../components/svelte/world/WorldQuestProjection.svelte';
+import welcome from './quests/json/welcome/howtodoquests.json';
+import solar from './quests/json/energy/solar.json';
+import controller from './quests/json/energy/charge-controller-setup.json';
+import { WORLD_SOURCE } from '../utils/world/previewHost.mjs';
+---
+
+<Page title="World integration preview">
+    <section class="page-section">
+        <p>
+            Experimental v3.3 host integration. This is a read-only progress projection, not the
+            playable World yet. No physical placement or gameplay commands are available here.
+        </p>
+        <p>World source v{WORLD_SOURCE.version} ({WORLD_SOURCE.revision.slice(0, 7)}).</p>
+        <p><a href="/quests">Continue playing text-based quests.</a></p>
+        <WorldQuestProjection quest={welcome} client:load />
+        <WorldQuestProjection quest={solar} client:load />
+        <WorldQuestProjection quest={controller} client:load />
+    </section>
+</Page>
