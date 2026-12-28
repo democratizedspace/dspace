@@ -223,6 +223,11 @@
                 "keywords": ["wonder", "delight"]
             },
             {
+                "title": "Raftshare",
+                "href": "/docs/raftshare",
+                "keywords": ["housing", "modules", "cooperative"]
+            },
+            {
                 "title": "dWatt",
                 "href": "/docs/dwatt",
                 "keywords": ["energy", "token"]
