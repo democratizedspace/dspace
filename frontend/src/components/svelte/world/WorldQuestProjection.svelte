@@ -1,6 +1,10 @@
 <script>
     import { onMount } from 'svelte';
-    import { ready, state } from '../../../utils/gameState/common.js';
+    import {
+        ready,
+        state,
+        syncGameStateFromLocalIfStale,
+    } from '../../../utils/gameState/common.js';
     import { subscribeWorldQuest } from '../../../utils/world/previewHost.mjs';
 
     export let quest;
@@ -9,10 +13,20 @@
     let unsubscribe;
     let mounted = false;
 
+    // Use the same guarded canonical mirror reconciliation as the text quest UI.
+    // A storage event may arrive before all mirror keys agree; the canonical helper
+    // rejects partial receipts, and subsequent storage events or focus recheck.
+    function refreshFromCanonicalMirror() {
+        if (mounted) syncGameStateFromLocalIfStale();
+    }
+
     onMount(() => {
         mounted = true;
         void ready.then(() => {
             if (!mounted) return;
+            window.addEventListener('storage', refreshFromCanonicalMirror);
+            window.addEventListener('focus', refreshFromCanonicalMirror);
+            refreshFromCanonicalMirror();
             unsubscribe = subscribeWorldQuest({
                 source: state,
                 quest,
@@ -23,6 +37,8 @@
         });
         return () => {
             mounted = false;
+            window.removeEventListener('storage', refreshFromCanonicalMirror);
+            window.removeEventListener('focus', refreshFromCanonicalMirror);
             unsubscribe?.();
         };
     });

@@ -20,8 +20,10 @@ by catalog ID, not physical-instance IDs. The projection never invents or materi
 items, and accepts no commands. It sends only the selected supported quest's visible
 status, validated dialogue step and known owned catalog counts. Locked quests suppress
 details; each mount independently subscribes, receives an immutable full initial snapshot
-and later snapshots, and disposes its subscription. Revision numbers are local to the
-mount, not persistent save revisions. A reset/import from the store reprojects all values.
+and later snapshots, and disposes its subscription and browser refresh listeners. A mounted
+preview reconciles cross-tab storage events and focus through the existing guarded
+canonical game-state mirror helper (never combines partial receipts). Revision numbers are
+local to the mount, not persistent save revisions. A reset/import from the store reprojects all values.
 SSR and older browsers retain text content; no renderer or WebGL dependency is loaded.
 
 The source compatibility script reads the exact World v0.7.1 Git checkout, actual exported
