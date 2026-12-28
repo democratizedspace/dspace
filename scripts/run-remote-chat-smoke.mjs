@@ -370,6 +370,15 @@ export async function runSmoke(
           'test',
           'e2e/remote-chat-smoke.spec.ts',
           '--project=chromium',
+          // The scheduled runner is immutable. Keep all Playwright output inside
+          // the private invocation evidence directory and omit raw report files.
+          ...(evidenceDirectory
+            ? [
+                '--output',
+                join(evidenceDirectory, 'artifacts'),
+                '--reporter=list',
+              ]
+            : []),
         ],
         {
           cwd: frontendDir,
