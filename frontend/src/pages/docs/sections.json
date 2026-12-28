@@ -49,6 +49,7 @@
             { "label": "Processes", "href": "/docs/processes" },
             { "label": "Guilds", "href": "/docs/guilds" },
             { "label": "Amazing", "href": "/docs/amazing" },
+            { "label": "Raftshare", "href": "/docs/raftshare" },
             { "label": "dWatt", "href": "/docs/dwatt" },
             { "label": "dCarbon", "href": "/docs/dCarbon" }
         ]
