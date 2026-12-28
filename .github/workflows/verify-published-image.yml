@@ -2,7 +2,7 @@ name: Verify immutable candidate image
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, v3.3]
   workflow_dispatch:
     inputs:
       source_sha:

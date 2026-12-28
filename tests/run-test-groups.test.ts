@@ -140,6 +140,14 @@ describe('run-test-groups', () => {
     expect(missingFiles).toEqual([]);
   });
 
+  it('runs the World host journey in an unfiltered local PR group', () => {
+    const groups = TEST_GROUPS.filter((group: any) =>
+      group.files?.includes('world-preview-host.spec.ts')
+    );
+    expect(groups).toHaveLength(1);
+    expect(groups[0].grep).toBeUndefined();
+  });
+
   it('keeps an explicit integration group for the custom content journey', () => {
     const integrationGroup = TEST_GROUPS.find(
       (group: any) => group.name === 'Integration Tests'

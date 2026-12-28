@@ -82,6 +82,7 @@ const TEST_GROUPS = [
             'nav-route-smoke.spec.ts',
             'error-pages.spec.ts',
             'svelte-component-hydration.spec.ts',
+            'world-preview-host.spec.ts',
             'builtin-quests.spec.ts',
             'custom-backup.spec.ts',
             'authentication-flow.spec.ts',

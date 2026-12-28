@@ -3,7 +3,7 @@ on:
   push:
     branches: [v3, main]
   pull_request:
-    branches: [v3, main]
+    branches: [v3, main, v3.3]
 
 jobs:
   build:

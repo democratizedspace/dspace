@@ -61,6 +61,7 @@ External links in the More menu:
 
 - Save portability: `/gamesaves`, `/cloudsync`, `/contentbackup`
 - Progress visibility: `/stats`, `/achievements`, `/titles`, `/leaderboard`
+- Experimental v3.3 World integration: `/play` projects read-only quest progress; not yet playable.
 - Configuration/tools: `/settings`, `/toolbox`
 - Debug: `/debug`
 

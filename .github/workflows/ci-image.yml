@@ -9,6 +9,7 @@ on:
     branches:
       - v3
       - main
+      - v3.3
   release:
     types:
       - published
@@ -323,7 +324,11 @@ jobs:
           SOURCE_BRANCH: ${{ github.event.inputs.branch || github.base_ref || github.ref_name }}
         run: |
           set -euo pipefail
-          [[ "$SOURCE_BRANCH" == main || "$SOURCE_BRANCH" == v3 ]]
+          # v3.3 is a validation-only integration branch. Preserve the strict
+          # main/v3 publication guard for all pushes and manual dispatches.
+          if [[ "$GITHUB_EVENT_NAME" != pull_request || "$SOURCE_BRANCH" != v3.3 ]]; then
+            [[ "$SOURCE_BRANCH" == main || "$SOURCE_BRANCH" == v3 ]]
+          fi
           sha="$(git rev-parse HEAD)"
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
           if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
