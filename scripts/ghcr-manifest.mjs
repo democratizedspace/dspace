@@ -268,6 +268,47 @@ const RETRY_TRANSPORT_CODES = new Set([
   'UND_ERR_SOCKET',
 ]);
 
+const PREVIEW_STORAGE_ORIGIN = 'https://pkg-containers.githubusercontent.com';
+const MAX_PREVIEW_CONFIG_BYTES = 1024 * 1024;
+
+// GHCR may redirect a digest-bound config blob to its signed storage endpoint.
+// The preview reader alone opts into one explicit, credential-free redirect.
+async function readPreviewConfigBytes(response, stage) {
+  const advertised = response.headers.get('content-length');
+  if (advertised !== null && (!/^\d+$/.test(advertised) || Number(advertised) > MAX_PREVIEW_CONFIG_BYTES)) {
+    void response.body?.cancel().catch(() => {});
+    throw new GhcrGuardError(`GHCR ${stage} exceeds the config byte limit`, { code: 'malformed' });
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new GhcrGuardError(`GHCR ${stage} has no config body`, { code: 'malformed' });
+  const chunks = [];
+  let length = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > MAX_PREVIEW_CONFIG_BYTES) {
+        void reader.cancel().catch(() => {});
+        throw new GhcrGuardError(`GHCR ${stage} exceeds the config byte limit`, { code: 'malformed' });
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, length);
+}
+
+function previewStorageLocation(response) {
+  let destination;
+  try { destination = new URL(response.headers.get('location')); } catch { /* reject below */ }
+  if (!destination || destination.origin !== PREVIEW_STORAGE_ORIGIN || destination.username || destination.password || destination.hash) {
+    throw new GhcrGuardError('GHCR verification blob has an unapproved storage redirect', { code: 'network' });
+  }
+  return destination.href;
+}
+
 // This is only for verification of artifacts expected to exist; the absence guard
 // deliberately retains its independent, non-retrying path.
 async function readVerificationBytes({
@@ -277,21 +318,37 @@ async function readVerificationBytes({
   timeoutMs,
   stage,
   allowMissing,
+  previewConfigStorage = false,
 }) {
   for (let attempt = 0; ; attempt += 1) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let retry;
     try {
-      const response = await fetchImpl(url, {
+      let response = await fetchImpl(url, {
         method: 'GET',
-        redirect: 'error',
+        redirect: previewConfigStorage ? 'manual' : 'error',
         headers,
         signal: controller.signal,
       });
+      if (previewConfigStorage && response.status === 307) {
+        const redirect = response;
+        try {
+          const destination = previewStorageLocation(redirect);
+          // Do not forward registry authorization, cookies, referrer or other headers.
+          response = await fetchImpl(destination, {
+            method: 'GET', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
+            headers: {}, signal: controller.signal,
+          });
+        } finally {
+          void redirect.body?.cancel().catch(() => {});
+        }
+      }
       if (response.status === 200) {
-        // Keep the same deadline active until the last body byte arrives.
-        const bytes = Buffer.from(await response.arrayBuffer());
+        // The same deadline covers both hops and the last body byte.
+        const bytes = previewConfigStorage
+          ? await readPreviewConfigBytes(response, stage)
+          : Buffer.from(await response.arrayBuffer());
         return { headers: response.headers, bytes };
       }
       // Neither print nor consume an error body or redirect location.
@@ -478,6 +535,7 @@ async function getVerifiedBlob({
   token,
   fetchImpl = fetch,
   timeoutMs = VERIFICATION_TIMEOUT_MS,
+  previewConfigStorage = false,
 }) {
   requireField(owner, 'owner');
   requireField(repo, 'repo');
@@ -492,6 +550,7 @@ async function getVerifiedBlob({
     headers: { Authorization: `Bearer ${token}` },
     timeoutMs,
     stage,
+    previewConfigStorage,
   });
   verifyBytes(result.bytes, digest, stage);
   const headerDigest = result.headers.get('docker-content-digest');
@@ -523,8 +582,12 @@ export async function inspectImage({
   revision,
   fetchImpl = fetch,
   boundedReads = false,
+  previewConfigStorage = false,
   timeoutMs = boundedReads === true ? VERIFICATION_TIMEOUT_MS : DEFAULT_TIMEOUT_MS,
 }) {
+  if (previewConfigStorage && (boundedReads !== true || owner !== 'democratizedspace' || repo !== 'dspace-preview' || !/^[a-f0-9]{40}$/.test(revision) || tag !== `v3.3-${revision}`)) {
+    throw new GhcrGuardError('Storage redirect is restricted to exact preview image config verification', { code: 'invalid-input' });
+  }
   const { acquireCredential, readManifest, readBlob } = verificationReaders(boundedReads);
   const token = await acquireCredential({ // scan-secrets: ignore (fixture/env credential plumbing; no real secret literal)
     owner,
@@ -592,6 +655,7 @@ export async function inspectImage({
       token,
       fetchImpl,
       timeoutMs,
+      previewConfigStorage,
     });
     if (boundedReads === true && (config.architecture !== architecture || config.os !== 'linux')) {
       throw new GhcrGuardError('GHCR config platform does not match its index descriptor', {
