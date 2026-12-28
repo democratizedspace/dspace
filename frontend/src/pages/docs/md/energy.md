@@ -219,14 +219,17 @@ Energy quests build practical progression through the energy skill tree. This pa
 - Unlock prerequisite:
     - `requiresQuests`: `energy/dWatt-1e7`
 - Dialogue `requiresItems` gates:
-    - `progress` → "Goal reached!" — dWatt ×100000000
+    - `progress` → "Log my 100,000,000 dWatt reserve." — dWatt ×100000000
 - Grants:
     - Dialogue options/steps grantsItems: None
     - Quest-level `grantsItems`: None
 - Rewards:
-    - portable solar panel ×25
+    - portable solar panel ×50
 - Processes used:
-    - None
+    - [solar-200Wh](/processes/solar-200Wh) requires one Solar setup (200 Wh). Each one-hour run yields 200 dWatt and 200 dSolar.
+    - [solar-1000Wh](/processes/solar-1000Wh) requires one Solar setup (1 kWh). Each five-hour run yields 1,000 dWatt and 1,000 dSolar.
+
+At the example balance of 99,999,400 dWatt, three small collections reach the target exactly. One large collection exceeds it by 400. Both setups generate 200 dWatt per hour. The quest accepts dWatt from any source and leaves the reserve in inventory when you claim the panels.
 
 ## 11) Build a Hand Crank Generator (`energy/hand-crank-generator`)
 

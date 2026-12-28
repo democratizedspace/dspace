@@ -166,7 +166,7 @@ Regenerate with `npm run gen:quest-tree`.
 | energy/dWatt-1e5 | Collect a Stunning 100,000 dWatt | Ascent to greater heights in energy collection! To be rewarded, amass a significant 100,000 dWatt. | energy/dWatt-1e4 |
 | energy/dWatt-1e6 | Achieve an Astounding 1,000,000 dWatt | Reach the pinnacle of energy gathering! Secure your legacy by accumulating 1,000,000 dWatt. | energy/dWatt-1e4 |
 | energy/dWatt-1e7 | Amass an Unbelievable 10,000,000 dWatt | Challenge the very fabric of what's considered possible! Conquer this monumental task by stockpiling 10,000,000 dWatt. | energy/dWatt-1e5 |
-| energy/dWatt-1e8 | Store a Colossal 100,000,000 dWatt | Prove your dedication by collecting a staggering 100,000,000 dWatt. | energy/dWatt-1e7 |
+| energy/dWatt-1e8 | Store a Colossal 100,000,000 dWatt | Plan the last charge and bring your energy reserve to 100,000,000 dWatt. | energy/dWatt-1e7 |
 | energy/hand-crank-generator | Build a Hand Crank Generator | Print parts and assemble a hand crank generator to charge a 200 Wh battery pack. | energy/solar |
 | energy/offgrid-charger | Charge a Device Off-Grid | Charge a phone off-grid with a 200 W panel, charge controller, 200 Wh LiFePO4 battery and USB cable. | energy/solar |
 | energy/portable-solar-panel | Test a Portable Solar Panel | Harvest sunshine anywhere with a foldable panel. | energy/solar |
