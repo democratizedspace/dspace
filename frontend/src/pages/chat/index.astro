@@ -5,6 +5,7 @@ import Integrations from './svelte/Integrations.svelte';
 import {
     CHAT_PROXY_SESSION_COOKIE,
     CHAT_PROXY_SESSION_TTL_SECONDS,
+    isPreviewEnvironment,
     chatProxySessionCookieOptions,
     createChatProxySessionCookie,
     getAuthorizedChatProxyIdentity,
@@ -37,9 +38,12 @@ if (chatProxySessionCookie || openAIChatProxy.enabled || tokenPlace.relayProxyAv
 
 <Page title="Chat" message="Talk with the game NPCs" columns="1">
     <TokenBadge client:load />
-    <Integrations
-        client:idle
-        tokenPlace={tokenPlace}
-        {defaultChatProvider}
-    />
+    {isPreviewEnvironment() ? (
+        <p role="status">
+            Chat is unavailable in this public integration preview. Explore the game without sending
+            provider requests.
+        </p>
+    ) : (
+        <Integrations client:idle tokenPlace={tokenPlace} {defaultChatProvider} />
+    )}
 </Page>

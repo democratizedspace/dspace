@@ -23,6 +23,11 @@ describe('isCheatsAvailable', () => {
         expect(isCheatsAvailable('development')).toBe(true);
     });
 
+    it('disables cheats in public integration preview', () => {
+        expect(isCheatsAvailable('preview')).toBe(false);
+        expect(isCheatsAvailable(' PREVIEW ')).toBe(false);
+    });
+
     it('enables cheats in staging', () => {
         expect(isCheatsAvailable('staging')).toBe(true);
     });

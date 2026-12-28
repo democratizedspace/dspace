@@ -1,6 +1,7 @@
 export const FULL_GIT_SHA = /^[0-9a-f]{40}$/i;
 const IMMUTABLE_IMAGE =
     /^(?:[a-z0-9.-]+(?::[0-9]+)?\/)?[a-z0-9._/-]+:([a-z0-9._-]+)-([0-9a-f]{7})$/i;
+const PREVIEW_IMAGE_PREFIX = 'ghcr.io/democratizedspace/dspace-preview:';
 const PLACEHOLDERS = new Set(['', 'unknown', 'missing', 'missing-sha', 'dev-local']);
 
 const boundedString = (value, name, maxLength = 256) => {
@@ -61,12 +62,14 @@ export function normalizeBuildIdentity(meta) {
     const identity = { version, revision, shortRevision, buildTimestamp };
     const image = String(meta?.image ?? '').trim();
     if (image) {
-        const match = boundedString(image, 'image', 256).match(IMMUTABLE_IMAGE);
-        if (
-            !match ||
-            match[2].toLowerCase() !== shortRevision ||
-            /(?:^|[-_.])latest(?:$|[-_.])/i.test(match[1])
-        ) {
+        const coordinate = boundedString(image, 'image', 256);
+        const match = coordinate.match(IMMUTABLE_IMAGE);
+        const validImage = coordinate.toLowerCase().startsWith(PREVIEW_IMAGE_PREFIX)
+            ? coordinate === PREVIEW_IMAGE_PREFIX + 'v3.3-' + revision
+            : match &&
+              match[2].toLowerCase() === shortRevision &&
+              !/(?:^|[-_.])latest(?:$|[-_.])/i.test(match[1]);
+        if (!validImage) {
             throw new Error('image must be an immutable branch-SHA coordinate matching revision');
         }
         identity.image = image;

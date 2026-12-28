@@ -7,6 +7,7 @@ const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
 const IMMUTABLE_IMAGE =
   /^(?:[a-z0-9.-]+(?::[0-9]+)?\/)?[a-z0-9._/-]+:([a-z0-9._-]+)-([0-9a-f]{7})$/i;
+const PREVIEW_IMAGE_PREFIX = 'ghcr.io/democratizedspace/dspace-preview:';
 const fail = (message) => {
   throw new Error(message);
 };
@@ -62,14 +63,12 @@ const verify = () => {
       return code < 32 || code === 127;
     });
     const match = image.match(IMMUTABLE_IMAGE);
-    if (
-      !image ||
-      image.length > 256 ||
-      hasControlCharacter ||
-      !match ||
-      match[2].toLowerCase() !== expected.slice(0, 7) ||
-      /(?:^|[-_.])latest(?:$|[-_.])/i.test(match[1])
-    )
+    const validImage = image.toLowerCase().startsWith(PREVIEW_IMAGE_PREFIX)
+      ? image === PREVIEW_IMAGE_PREFIX + 'v3.3-' + expected
+      : match &&
+        match[2].toLowerCase() === expected.slice(0, 7) &&
+        !/(?:^|[-_.])latest(?:$|[-_.])/i.test(match[1]);
+    if (!image || image.length > 256 || hasControlCharacter || !validImage)
       fail(
         'Canonical build metadata has a mismatched immutable image coordinate.'
       );

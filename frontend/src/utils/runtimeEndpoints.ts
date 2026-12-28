@@ -10,6 +10,12 @@ export type ChatProvider = 'token-place' | 'openai';
 const DEFAULT_CHAT_PROVIDER: ChatProvider = 'token-place';
 const CHAT_PROVIDERS = new Set<ChatProvider>([DEFAULT_CHAT_PROVIDER, 'openai']);
 
+// Public integration previews must never borrow a production provider or
+// server proxy capability, even if an operator accidentally supplies credentials.
+export function isPreviewEnvironment(environment = process.env.DSPACE_ENV): boolean {
+    return environment?.trim().toLowerCase() === 'preview';
+}
+
 export function resolveRuntimeDefaultChatProvider(
     value = process.env.DSPACE_DEFAULT_CHAT_PROVIDER
 ): ChatProvider {
@@ -29,6 +35,7 @@ function parseOfflineWorkerEnabled(flags: FeatureFlagParseResult): boolean {
 }
 
 function parseTelemetryEnabled(flags: FeatureFlagParseResult): boolean {
+    if (isPreviewEnvironment()) return false;
     const envOverride = readBooleanOverride(process.env.DSPACE_TELEMETRY_ENABLED);
     if (envOverride !== undefined) {
         return envOverride;
@@ -56,6 +63,7 @@ const hasChatProxyAuthorizationConfig = () =>
 
 const hasCompleteChatProxyUsageAuthorization = () =>
     Boolean(
+        !isPreviewEnvironment() &&
         getChatProxySigningSecret() &&
         hasChatProxyRateLimitConfig() &&
         isExplicitPublicChatProxyAccessEnabled() &&
@@ -65,7 +73,9 @@ const hasCompleteChatProxyUsageAuthorization = () =>
 export function resolveRuntimeTokenPlaceConfig() {
     return {
         url: resolveTokenPlaceBaseUrl({
-            url: process.env.DSPACE_TOKEN_PLACE_URL,
+            url: isPreviewEnvironment()
+                ? 'https://chat-disabled.invalid'
+                : process.env.DSPACE_TOKEN_PLACE_URL,
             state: {},
         }),
         model: getTokenPlaceChatModel({ model: process.env.DSPACE_TOKEN_PLACE_CHAT_MODEL }),
@@ -174,7 +184,10 @@ export function buildRuntimeConfigResponse(): Response {
                 enabled: telemetryEnabled,
             },
             tokenPlace,
-            chat: { defaultProvider },
+            chat: {
+                defaultProvider,
+                ...(isPreviewEnvironment() ? { available: false } : {}),
+            },
             featureFlags: flags.tokens,
         };
 

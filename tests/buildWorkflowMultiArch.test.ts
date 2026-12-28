@@ -243,9 +243,13 @@ describe('build workflow multi-arch validation', () => {
       ) as Workflow;
       publishers.push(...imagePublishers(filename, candidate));
     }
-    // The release job aliases an existing image; only these two jobs may mutate image coordinates.
+    // Canonical publishers remain isolated; the manually guarded preview has a separate package.
     expect(new Set(publishers)).toEqual(
-      new Set(['ci-image.yml:image', 'ci-image.yml:semantic-release'])
+      new Set([
+        'ci-image.yml:image',
+        'ci-image.yml:semantic-release',
+        'v33-preview-image.yml:publish',
+      ])
     );
   });
 

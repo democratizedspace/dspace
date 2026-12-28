@@ -1,0 +1,268 @@
+name: Isolated v3.3 preview image
+
+# ci-image.yml is default-branch-known; only its explicitly selected v3.3
+# manual dispatch may enter this workflow. It is never directly dispatched.
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  guard:
+    name: Authorize owner preview dispatch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions: {}
+    steps:
+      - name: Require exact owner, workflow, ref and empty canonical inputs
+        env:
+          CANONICAL_BRANCH_INPUT: ${{ github.event.inputs.branch }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+          STAGING_EVIDENCE_COMMIT: ${{ github.event.inputs.staging_evidence_commit }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == democratizedspace/dspace ]]
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF_TYPE" == branch ]]
+          [[ "$GITHUB_REF" == refs/heads/v3.3 ]]
+          [[ "$GITHUB_WORKFLOW_REF" == democratizedspace/dspace/.github/workflows/ci-image.yml@refs/heads/v3.3 ]]
+          [[ "$GITHUB_ACTOR" == futuroptimist && "$GITHUB_TRIGGERING_ACTOR" == futuroptimist ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ -z "$RELEASE_TAG" && -z "$STAGING_EVIDENCE_COMMIT" ]]
+          # The actual dispatch ref selects preview, not the default branch input.
+          [[ -z "$CANONICAL_BRANCH_INPUT" || "$CANONICAL_BRANCH_INPUT" == main ]]
+
+  source:
+    name: Freeze exact merged preview source
+    needs: guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+      application_version: ${{ steps.source.outputs.application_version }}
+      version: ${{ steps.source.outputs.version }}
+      stamp: ${{ steps.source.outputs.stamp }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify selected v3.3 ref and derive immutable coordinates
+        id: source
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ && "$sha" == "$GITHUB_SHA" ]]
+          test "$(git ls-remote --exit-code origin refs/heads/v3.3)" = "$sha"$'\t'refs/heads/v3.3
+          app="$(jq -er '.version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' package.json)"
+          epoch="$(git show -s --format=%ct HEAD)"
+          [[ "$epoch" =~ ^[0-9]+$ ]]
+          stamp="$(date -u -d "@$epoch" '+%Y-%m-%dT%H:%M:%SZ')"
+          {
+            echo "sha=$sha"
+            echo "application_version=$app"
+            echo "version=v$app+${sha:0:7}"
+            echo "stamp=$stamp"
+          } >> "$GITHUB_OUTPUT"
+
+  native:
+    name: Build and validate preview (${{ matrix.arch }})
+    needs: source
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      ARCH: ${{ matrix.arch }}
+      SHA: ${{ needs.source.outputs.sha }}
+      VERSION: ${{ needs.source.outputs.version }}
+      STAMP: ${{ needs.source.outputs.stamp }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+      - name: Confirm native host and frozen source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SHA"
+          case "$ARCH:$RUNNER_ARCH" in amd64:X64|arm64:ARM64) ;; *) exit 1 ;; esac
+          test "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" = "linux/$ARCH"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        with:
+          version: v0.39.0
+      - name: Export OCI and runtime test image from one native build
+        env:
+          IMAGE_SOURCE: https://github.com/democratizedspace/dspace
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/native-image"
+          docker buildx build --platform "linux/$ARCH" --provenance=false --sbom=false \
+            --build-arg "DSPACE_VERSION=$VERSION" --build-arg "GIT_SHA=$SHA" \
+            --build-arg "VITE_GIT_SHA=$SHA" --build-arg ENFORCE_VITE_GIT_SHA=1 \
+            --build-arg "BUILD_TIMESTAMP=$STAMP" \
+            --build-arg "DSPACE_IMAGE=ghcr.io/democratizedspace/dspace-preview:v3.3-$SHA" \
+            --label "org.opencontainers.image.source=$IMAGE_SOURCE" \
+            --label "org.opencontainers.image.revision=$SHA" \
+            --label "org.opencontainers.image.created=$STAMP" \
+            --tag dspace-verify:latest \
+            --output "type=oci,dest=$RUNNER_TEMP/native-image/image.tar" \
+            --output "type=docker,dest=$RUNNER_TEMP/runtime-test.tar" .
+          docker load --input "$RUNNER_TEMP/runtime-test.tar"
+          docker image inspect dspace-verify:latest --format '{{.Id}}' > "$RUNNER_TEMP/native-image/tested-config"
+      - name: Verify bundled and served runtime identity
+        run: |
+          set -euo pipefail
+          EXPECTED_SHA="$SHA" docker run --rm --network none -e EXPECTED_SHA \
+            -e VERIFY_BUILD_META_PATH=/app/build_meta.json -v "$PWD:/verification-repo:ro" \
+            dspace-verify:latest node /verification-repo/scripts/verify-build-sha.mjs /app/dist
+          docker run --rm --network none -e VERIFY_REPO_ROOT=/app \
+            -e VERIFY_BUILD_META_PATH=/app/build_meta.json -v "$PWD:/verification-repo:ro" \
+            -w /app dspace-verify:latest node /verification-repo/scripts/verify-chat-build-stamp.mjs
+          label_revision="$(docker image inspect dspace-verify:latest --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')"
+          test "$label_revision" = "$SHA"
+          label_source="$(docker image inspect dspace-verify:latest --format '{{ index .Config.Labels "org.opencontainers.image.source" }}')"
+          test "$label_source" = https://github.com/democratizedspace/dspace
+          label_created="$(docker image inspect dspace-verify:latest --format '{{ index .Config.Labels "org.opencontainers.image.created" }}')"
+          test "$label_created" = "$STAMP"
+          # Intentionally unreachable non-secret fixtures stress the preview
+          # guard even when operator configuration supplies provider variables.
+          fixture_env=(
+            -e DSPACE_ENV=preview
+            -e DSPACE_TELEMETRY_ENABLED=true
+            -e DSPACE_TOKEN_PLACE_URL=https://fixture.invalid
+            -e DSPACE_CHAT_PROXY_PUBLIC_ACCESS=true
+            -e DSPACE_CHAT_PROXY_TOKEN=fixture-signing # scan-secrets: ignore (non-secret isolated test fixture)
+            -e DSPACE_CHAT_PROXY_AUTHORIZATION_TOKEN=fixture-authorization # scan-secrets: ignore (non-secret isolated test fixture)
+            -e DSPACE_CHAT_PROXY_RATE_LIMIT_REDIS_URL=https://fixture.invalid
+            -e DSPACE_CHAT_PROXY_RATE_LIMIT_REDIS_TOKEN=fixture-redis # scan-secrets: ignore (non-secret isolated test fixture)
+            -e OPENAI_API_KEY=fixture-openai # scan-secrets: ignore (non-secret isolated test fixture)
+          )
+          container="$(docker run -d --network none --pull=never "${fixture_env[@]}" dspace-verify:latest)"
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          docker exec -i -e EXPECTED_SHA="$SHA" -e EXPECTED_VERSION="$VERSION" -e EXPECTED_STAMP="$STAMP" \
+            "$container" node --input-type=module - --run < scripts/verify-preview-runtime.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: publisher-native-${{ matrix.arch }}
+          path: ${{ runner.temp }}/native-image/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  index:
+    name: Verify native preview index without publishing
+    needs: [source, native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.index.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+      # Consume only this run's two named immutable artifacts.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: publisher-native-*
+          path: ${{ runner.temp }}/native-inputs
+      - name: Assemble and verify native index
+        id: index
+        env:
+          SHA: ${{ needs.source.outputs.sha }}
+          VERSION: ${{ needs.source.outputs.version }}
+          IMAGE_SOURCE: https://github.com/democratizedspace/dspace
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SHA"
+          python3 scripts/test-prepare-native-image-index.py
+          digest="$(python3 scripts/prepare-native-image-index.py "$RUNNER_TEMP/native-inputs" "$RUNNER_TEMP/native-index" "$SHA" "$IMAGE_SOURCE" "$VERSION")"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish immutable preview index and receipt
+    needs: [source, index]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: dspace-isolated-v33-preview
+      cancel-in-progress: false
+    env:
+      SHA: ${{ needs.source.outputs.sha }}
+      VERSION: ${{ needs.source.outputs.version }}
+      APP_VERSION: ${{ needs.source.outputs.application_version }}
+      STAMP: ${{ needs.source.outputs.stamp }}
+      EXPECTED_INDEX: ${{ needs.index.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: publisher-native-*
+          path: ${{ runner.temp }}/native-inputs
+      - name: Reverify exact source, reviewed ref and native index
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == democratizedspace/dspace && "$GITHUB_REF" == refs/heads/v3.3 ]]
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_ACTOR" == futuroptimist && "$GITHUB_TRIGGERING_ACTOR" == futuroptimist ]]
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ && "$SHA" == "$GITHUB_SHA" ]]
+          test "$(git rev-parse HEAD)" = "$SHA"
+          test "$(git ls-remote --exit-code origin refs/heads/v3.3)" = "$SHA"$'\t'refs/heads/v3.3
+          digest="$(python3 scripts/prepare-native-image-index.py "$RUNNER_TEMP/native-inputs" "$RUNNER_TEMP/native-index" "$SHA" https://github.com/democratizedspace/dspace "$VERSION")"
+          test "$digest" = "$EXPECTED_INDEX"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install checksum-pinned Crane
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/crane-bin"
+          archive="$RUNNER_TEMP/crane.tar.gz"
+          curl -fsSL --max-time 90 -o "$archive" \
+            https://github.com/google/go-containerregistry/releases/download/v0.20.7/go-containerregistry_Linux_x86_64.tar.gz
+          printf '%s  %s\n' 8ef3564d264e6b5ca93f7b7f5652704c4dd29d33935aff6947dd5adefd05953e "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP/crane-bin" crane
+          echo "$RUNNER_TEMP/crane-bin" >> "$GITHUB_PATH"
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }} # scan-secrets: ignore (workflow secret reference)
+      - name: Refuse overwrites; push only the separate exact preview coordinate
+        env:
+          GHCR_GUARD_USERNAME: ${{ github.actor }}
+          GHCR_GUARD_PASSWORD: ${{ secrets.GITHUB_TOKEN }} # scan-secrets: ignore (workflow secret reference)
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ && "$SHA" == "$GITHUB_SHA" ]]
+          test "$(git ls-remote --exit-code origin refs/heads/v3.3)" = "$SHA"$'\t'refs/heads/v3.3
+          node scripts/ghcr-manifest.mjs check-absent --owner democratizedspace --repo dspace-preview --tag "v3.3-$SHA"
+          crane push --index "$RUNNER_TEMP/native-index" "ghcr.io/democratizedspace/dspace-preview:v3.3-$SHA"
+      - name: Verify registry exact index and both native children; write receipt
+        env:
+          GHCR_GUARD_USERNAME: ${{ github.actor }}
+          GHCR_GUARD_PASSWORD: ${{ secrets.GITHUB_TOKEN }} # scan-secrets: ignore (workflow secret reference)
+        run: node scripts/preview-image-receipt.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dspace-v33-preview-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: preview-image-receipt.json
+          if-no-files-found: error
+          retention-days: 30

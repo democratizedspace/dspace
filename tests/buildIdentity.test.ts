@@ -70,6 +70,20 @@ describe('canonical public build identity', () => {
     );
   });
 
+  it('accepts only the exact full revision for the isolated preview coordinate', () => {
+    const prefix = 'ghcr.io/democratizedspace/dspace-preview:';
+    const image = prefix + 'v3.3-' + SHA;
+    expect(normalizeBuildIdentity({ ...valid, image }).image).toBe(image);
+    for (const bad of [
+      prefix + 'v3.3-' + SHA.slice(0, 7),
+      prefix + 'main-' + SHA.slice(0, 7),
+      prefix + 'v3.3-' + SHA.slice(0, 7) + 'f'.repeat(33),
+      'ghcr.io/democratizedspace/dspace:v3.3-' + SHA,
+    ]) {
+      expect(() => normalizeBuildIdentity({ ...valid, image: bad })).toThrow();
+    }
+  });
+
   it('accepts only an agreeing immutable branch-SHA image coordinate', () => {
     const image = `ghcr.io/democratizedspace/dspace:main-${SHA.slice(0, 7)}`;
     expect(normalizeBuildIdentity({ ...valid, image }).image).toBe(image);
