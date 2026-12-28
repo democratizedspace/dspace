@@ -1,11 +1,13 @@
 import { createHmac } from 'node:crypto';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GET as getRuntimeConfig } from '../frontend/src/pages/config.json.ts';
 import { GET as getHealthz } from '../frontend/src/pages/healthz.ts';
 import { GET as getLivez } from '../frontend/src/pages/livez.ts';
 import {
+  getAuthorizedChatProxyIdentity,
+  resolveRuntimeOpenAIChatProxyConfig,
   chatProxySessionCookieOptions,
   createChatProxySessionCookie,
   resolveRuntimeDefaultChatProvider,
@@ -345,6 +347,52 @@ describe('runtime endpoints', () => {
     const body = await response.json();
     expect(body.telemetry?.enabled).toBe(false);
     expect(body.featureFlags).toContain('telemetry.enabled=true');
+  });
+
+  it('isolates public preview even when accidentally supplied provider credentials', async () => {
+    const values = {
+      DSPACE_ENV: 'staging',
+      DSPACE_CHAT_PROXY_PUBLIC_ACCESS: 'true',
+      DSPACE_CHAT_PROXY_TOKEN: 'fixture-signing', // scan-secrets: ignore (non-secret test fixture)
+      DSPACE_CHAT_PROXY_AUTHORIZATION_TOKEN: 'fixture-authorization', // scan-secrets: ignore (non-secret test fixture)
+      DSPACE_CHAT_PROXY_RATE_LIMIT_REDIS_URL: 'https://fixture.invalid',
+      DSPACE_CHAT_PROXY_RATE_LIMIT_REDIS_TOKEN: 'fixture-redis', // scan-secrets: ignore (non-secret test fixture)
+      DSPACE_TOKEN_PLACE_URL: 'https://fixture.invalid',
+      DSPACE_TELEMETRY_ENABLED: 'true',
+      OPENAI_API_KEY: 'fixture-openai', // scan-secrets: ignore (non-secret test fixture)
+    };
+    try {
+      for (const [key, value] of Object.entries(values)) vi.stubEnv(key, value);
+      const request = new Request('https://fixture.invalid/chat', {
+        headers: {
+          'x-dspace-chat-proxy-authorization': 'fixture-authorization',
+        },
+      });
+      const identity = getAuthorizedChatProxyIdentity(request);
+      expect(identity).toBeTruthy();
+      const cookie = createChatProxySessionCookie(identity);
+      expect(cookie).toBeTruthy();
+      vi.stubEnv('DSPACE_ENV', ' preview ');
+      expect(getAuthorizedChatProxyIdentity(request)).toBeNull();
+      expect(createChatProxySessionCookie(identity)).toBeNull();
+      expect(verifyChatProxySessionCookie(cookie)).toBeNull();
+      expect(resolveRuntimeOpenAIChatProxyConfig().enabled).toBe(false);
+      const body = await (await getRuntimeConfig()).json();
+      expect(body.chat.available).toBe(false);
+      expect(body.tokenPlace.url).toBe('https://chat-disabled.invalid');
+      expect(body.tokenPlace.relayProxyAvailable).toBe(false);
+      expect(body.telemetry.enabled).toBe(false);
+      for (const env of ['staging', 'production']) {
+        vi.stubEnv('DSPACE_ENV', env);
+        expect(verifyChatProxySessionCookie(cookie)).toBe(identity);
+        expect(
+          (await (await getRuntimeConfig()).json()).chat.available
+        ).toBeUndefined();
+        expect(resolveRuntimeOpenAIChatProxyConfig().enabled).toBe(true);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('marks runtime config responses as non-cacheable', async () => {

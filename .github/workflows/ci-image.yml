@@ -38,12 +38,20 @@ permissions:
   contents: read
 
 jobs:
+  preview:
+    name: Publish owner-reviewed v3.3 preview image
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/v3.3'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/v33-preview-image.yml
+
   local-build:
     name: Validate Docker build with host node_modules
     runs-on: ubuntu-24.04
     # Release publication gets its own build in the semantic-release job below; skip the
     # redundant PR-style validate/smoke pass for release events.
-    if: github.event_name != 'release' && !(github.event_name == 'workflow_dispatch' && github.event.inputs.release_tag != '')
+    if: github.event_name != 'release' && !(github.event_name == 'workflow_dispatch' && (github.event.inputs.release_tag != '' || github.ref == 'refs/heads/v3.3'))
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -276,7 +284,7 @@ jobs:
 
   manual-publisher-trust:
     name: Validate exact manual publisher ref
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/v3.3'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions: {}
@@ -302,6 +310,7 @@ jobs:
       (github.event_name == 'pull_request' ||
        github.event_name == 'push' ||
        (github.event_name == 'workflow_dispatch' &&
+        github.ref != 'refs/heads/v3.3' &&
         github.event.inputs.release_tag == '' &&
         needs.manual-publisher-trust.result == 'success')) }}
     runs-on: ubuntu-24.04
@@ -350,7 +359,7 @@ jobs:
     name: Prepare native publisher image (${{ matrix.arch }})
     needs: publisher-source
     # A skipped manual-only ancestor on PRs/pushes must not imply failure.
-    if: ${{ !cancelled() && needs.publisher-source.result == 'success' }}
+    if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/v3.3') && needs.publisher-source.result == 'success' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
@@ -440,6 +449,7 @@ jobs:
     needs: [publisher-source, publisher-native]
     if: >-
       ${{ !cancelled() &&
+      !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/v3.3') &&
       needs.publisher-source.result == 'success' &&
       needs.publisher-native.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -481,7 +491,7 @@ jobs:
       github.repository == 'democratizedspace/dspace' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/v3') &&
       (github.event_name == 'push' ||
-       (github.event_name == 'workflow_dispatch' && github.event.inputs.release_tag == '')) }}
+       (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/v3.3' && github.event.inputs.release_tag == '')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -599,6 +609,7 @@ jobs:
       ${{ !cancelled() &&
       ((github.event_name == 'release' && github.event.action == 'published') ||
        (github.event_name == 'workflow_dispatch' &&
+        github.ref != 'refs/heads/v3.3' &&
         github.event.inputs.release_tag != '' &&
         needs.manual-publisher-trust.result == 'success')) }}
     concurrency:

@@ -172,7 +172,7 @@ describe('ci-image.yml triggers', () => {
       "github.event.inputs.release_tag == ''"
     );
     expect(workflow.jobs['local-build'].if).toBe(
-      "github.event_name != 'release' && !(github.event_name == 'workflow_dispatch' && github.event.inputs.release_tag != '')"
+      "github.event_name != 'release' && !(github.event_name == 'workflow_dispatch' && (github.event.inputs.release_tag != '' || github.ref == 'refs/heads/v3.3'))"
     );
     expect(enables(workflow.jobs.image.if, canonicalContext)).toBe(true);
     expect(
@@ -224,7 +224,9 @@ describe('ci-image.yml triggers', () => {
   it('checks exact manual refs and repository before any checkout, token or registry action', () => {
     const trust = workflow.jobs['manual-publisher-trust'];
     expect(trust.permissions).toEqual({});
-    expect(trust.if).toBe("github.event_name == 'workflow_dispatch'");
+    expect(trust.if).toBe(
+      "github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/v3.3'"
+    );
     const [step] = findSteps(trust);
     expect(trust.steps).toHaveLength(1);
     expect(step.uses).toBeUndefined();
@@ -656,7 +658,7 @@ describe('ci-image.yml "local-build" job (PR path)', () => {
   it('does not run redundantly for release events', () => {
     expect(job.if).toContain("github.event_name != 'release'");
     expect(job.if).toContain(
-      "github.event_name == 'workflow_dispatch' && github.event.inputs.release_tag != ''"
+      "github.event_name == 'workflow_dispatch' && (github.event.inputs.release_tag != '' || github.ref == 'refs/heads/v3.3')"
     );
   });
 });
@@ -858,5 +860,46 @@ describe('ci-image.yml "semantic-release" job (normal and recovery alias path)',
       expect(step.run).not.toContain('${{ github.event.release.tag_name }}');
       expect(step.run).not.toContain('${{ secrets.GITHUB_TOKEN }}');
     }
+  });
+});
+
+describe('isolated preview dispatch never enters canonical jobs', () => {
+  it('activates only the dedicated preview job for selected v3.3 dispatch', () => {
+    const preview = { ...canonicalContext, 'github.ref': 'refs/heads/v3.3' };
+    const names = [
+      'local-build',
+      'manual-publisher-trust',
+      'publisher-source',
+      'publisher-native',
+      'publisher-index',
+      'image',
+      'semantic-release',
+    ];
+    for (const tag of ['', 'v3.1.0'])
+      for (const name of names)
+        expect(
+          enables(workflow.jobs[name].if, {
+            ...preview,
+            'github.event.inputs.release_tag': tag,
+          }),
+          name
+        ).toBe(false);
+    expect(enables(workflow.jobs.preview.if, preview)).toBe(true);
+    for (const event of ['push', 'pull_request', 'release'])
+      expect(
+        enables(workflow.jobs.preview.if, {
+          ...preview,
+          'github.event_name': event,
+        })
+      ).toBe(false);
+    for (const ref of [
+      'refs/heads/main',
+      'refs/heads/v3',
+      'refs/tags/v3.3',
+      'refs/pull/1/merge',
+    ])
+      expect(
+        enables(workflow.jobs.preview.if, { ...preview, 'github.ref': ref })
+      ).toBe(false);
   });
 });

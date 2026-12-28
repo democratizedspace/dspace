@@ -67,6 +67,21 @@ describe('verify-build-sha metadata and artifact validation', () => {
     ).toBe(0);
   });
 
+  it('verifies full isolated preview coordinates without accepting them for canonical images', () => {
+    const prefix = 'ghcr.io/democratizedspace/dspace-preview:';
+    expect(
+      runVerifier({ ...validMeta, image: prefix + 'v3.3-' + SHA }).status
+    ).toBe(0);
+    for (const image of [
+      prefix + 'v3.3-' + SHA.slice(0, 7),
+      prefix + 'main-' + SHA.slice(0, 7),
+      prefix + 'v3.3-' + SHA.slice(0, 7) + 'f'.repeat(33),
+      'ghcr.io/democratizedspace/dspace:v3.3-' + SHA,
+    ]) {
+      expect(runVerifier({ ...validMeta, image }).status).not.toBe(0);
+    }
+  });
+
   it.each([
     [{ ...validMeta, revision: undefined }, 'invalid full revision'],
     [{ ...validMeta, gitSha: OTHER_SHA }, 'does not match EXPECTED_SHA'],
