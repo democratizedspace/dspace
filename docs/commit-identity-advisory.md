@@ -9,9 +9,11 @@ required checks, branch protections, or permission changes are created.
 ## Reviewed identity policy
 
 `.github/commit-identity-policy.json` is separate from repository membership.
-Daniel approved the initial account ID and expected local agent identity using
-his local commit log. The exact UTF-8 name and email are compared through SHA-256
-digests; they are not printed or written to temporary files. Hashing is for
+Daniel approved the account ID and corrected the expected local agent Git
+display name to `futuroptimist` while retaining the confirmed noreply email.
+See the [agent commit identity contract](../CONTRIBUTING.md#agent-commit-identity-contract).
+The exact UTF-8 name and email are compared through SHA-256 digests; they are
+not printed or written to temporary files. Hashing is for
 comparison and output minimization, not secrecy or identity authentication.
 Review policy changes as carefully as workflow changes. The repository-keyed
 schema supports future reuse; only DSPACE is configured here.
@@ -67,6 +69,12 @@ Push workflow YAML is taken from the pushed branch by GitHub. A writer can chang
 or remove that YAML; this advisory is not a tamper-resistant security control.
 The first PR introducing the workflow cannot run its checker from main until
 merged; a branch-push bootstrap warning is expected during initial rollout.
+A reviewed identity correction can likewise receive an advisory warning under
+the former default-branch policy before merge. Review the new commit against
+the maintainer-approved correction; do not read the proposed PR policy in the
+trusted advisory or weaken its comparison to suppress the warning. The
+repository `.mailmap` affects Git display only, not the advisory's raw metadata
+comparison.
 
 ## Coverage and manual review
 

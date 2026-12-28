@@ -22,9 +22,10 @@ Thank you for your interest in helping the project! Below is a quick overview of
 
 This is the canonical identity contract for all agents creating commits in this
 repository. For new agent-authored commits explicitly authorized on Daniel's
-behalf, use exactly **Daniel Smith <80668851+futuroptimist@users.noreply.github.com>**
-for both author and committer. This address was confirmed by Daniel; never infer
-an email from a login, hostname, machine account, or another repository.
+behalf, use exactly **futuroptimist <80668851+futuroptimist@users.noreply.github.com>**
+for both author and committer. Daniel confirmed this Git display name and
+address; never infer an email from a login, hostname, machine account, or
+another repository.
 
 Git author/committer metadata and authentication are separate. A GitHub login,
 SSH key, token, or PR opener does not establish the commit author. Do not change
@@ -40,7 +41,7 @@ Before creating a commit:
    Git configuration. From the intended checkout, the repository-local setup is:
 
    ```bash
-   git config --local user.name "Daniel Smith"
+   git config --local user.name "futuroptimist"
    git config --local user.email "80668851+futuroptimist@users.noreply.github.com"
    git config --local user.useConfigOnly true
    ```
@@ -54,7 +55,7 @@ Before creating a commit:
    ```
 
    Both outputs must begin with
-   `Daniel Smith <80668851+futuroptimist@users.noreply.github.com>` followed by Git's
+   `futuroptimist <80668851+futuroptimist@users.noreply.github.com>` followed by Git's
    timestamp and time zone. `git config` alone is insufficient: `GIT_AUTHOR_*`,
    `GIT_COMMITTER_*`, `EMAIL`, command options, and inherited configuration can
    affect metadata. If either identity is unexpected, **stop before committing**,
@@ -75,10 +76,16 @@ Preserve real third-party authors and `Co-authored-by` trailers. Cherry-picks,
 rebases, and amendments can retain an existing author independently of
 `git var GIT_AUTHOR_IDENT`; inspect that source author and the resulting commit.
 Never use `--reset-author`, `--author`, or a blanket identity replacement to
-relabel contributor commits as Daniel. This contract authorizes no history
-rewrite. If an API or signing service controls metadata and cannot satisfy the
+relabel contributor commits as the reviewed agent identity. This contract
+authorizes no history rewrite. If an API or signing service controls metadata and cannot satisfy the
 intended identity, stop and report that limitation instead of bypassing its
 security controls or silently accepting another identity.
+
+The repository `.mailmap` normalizes the historical display name only when both
+the former name and the same confirmed noreply address match. Git-aware displays
+such as `git log --use-mailmap` show the canonical identity; raw commit objects,
+commit hashes, signatures, and release provenance remain unchanged. Do not extend
+this mapping to other addresses or contributor identities without confirmation.
 
 ## Development Workflow
 
