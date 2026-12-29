@@ -107,6 +107,7 @@ export default defineConfig({
       'scripts/tests/**/*.test.ts',
       'backend/**/*.test.ts',
       'frontend/src/components/__tests__/**/*.spec.ts',
+      'frontend/src/lib/__tests__/fullTextSearch.test.ts',
       'frontend/src/pages/**/__tests__/**/*.spec.ts',
       'frontend/__tests__/buildInfo.test.js',
       'frontend/__tests__/customBackup.test.js',

@@ -26,7 +26,7 @@
     let deferredCorpusPromise = null;
     let isLoadingCorpus = false;
 
-    const normalize = (value) => value.toLowerCase().trim();
+    const normalize = (value) => value.toLowerCase().trim().replace(/\s+/g, ' ');
 
     // Note: `keywords` may be an empty array for operator-only queries (e.g. "has:link").
     // In that case, `every()` returns `true` by design, so word matching does not filter out

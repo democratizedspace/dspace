@@ -35,23 +35,23 @@ export const parseDocsQuery = (raw: string): ParsedDocsQuery => {
         return { normalized: '', operators: [], keywords: [], isHasPredicate: false };
     }
 
-    const words = normalized.split(/\s+/).filter(Boolean);
     const operators: string[] = [];
     const keywords: string[] = [];
 
-    words.forEach((word) => {
-        if (word.startsWith('has:')) {
+    // While a quote is still open, keep matching the words typed so far.
+    for (const [word, phrase] of normalized.matchAll(/"([^"]*)"|[^"\s]+/gu)) {
+        if (phrase !== undefined) {
+            keywords.push(phrase.replace(/\s+/g, ' '));
+        } else if (word.startsWith('has:')) {
             const operator = normalize(word.slice(4));
 
             if (operator) {
                 operators.push(operator);
             }
-
-            return;
+        } else {
+            keywords.push(word);
         }
-
-        keywords.push(word);
-    });
+    }
 
     const sortedKeywords = uniqueSorted(keywords);
 
@@ -68,34 +68,32 @@ export const extractSnippet = (bodyText: string, keyword: string): SnippetParts 
         return null;
     }
 
-    const loweredKeyword = normalize(keyword);
+    const loweredKeyword = normalize(keyword).replace(/\s+/g, ' ');
+    if (!loweredKeyword) {
+        return null;
+    }
     const stripToken = (token: string) => token.replace(WORD_TOKEN_STRIP_REGEX, '');
-
-    const wordTokens = bodyText
-        .split(/\s+/)
-        .map((token) => ({
-            token,
-            normalized: stripToken(token).toLowerCase(),
-        }))
-        .filter((token) => token.normalized.length > 0);
-
-    if (!wordTokens.length) {
-        return null;
+    const tokens = bodyText.trim().split(/\s+/);
+    const length = loweredKeyword.split(' ').length;
+    let start: number;
+    if (length === 1) {
+        start = tokens.findIndex((token) =>
+            stripToken(token).toLowerCase().includes(loweredKeyword)
+        );
+        if (start === -1) return null;
+    } else {
+        // Match before dropping separators so "wind solar" cannot span "wind & solar".
+        const text = tokens.join(' ').toLowerCase();
+        const offset = text.indexOf(loweredKeyword);
+        if (offset === -1) return null;
+        start = text.slice(0, offset).split(' ').length - 1;
     }
 
-    const matchIndex = wordTokens.findIndex((token) => token.normalized.includes(loweredKeyword));
-
-    if (matchIndex === -1) {
-        return null;
-    }
-
-    const start = Math.max(0, matchIndex - 2);
-    const end = Math.min(wordTokens.length, matchIndex + 3);
-
+    const end = start + length;
     return {
-        before: wordTokens.slice(start, matchIndex).map((token) => token.token),
-        match: wordTokens[matchIndex].token,
-        after: wordTokens.slice(matchIndex + 1, end).map((token) => token.token),
+        before: tokens.slice(0, start).filter(stripToken).slice(-2),
+        match: tokens.slice(start, end).join(' '),
+        after: tokens.slice(end).filter(stripToken).slice(0, 2),
     };
 };
 
