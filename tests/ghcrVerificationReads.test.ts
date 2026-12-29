@@ -492,3 +492,248 @@ describe('real loopback transport faults', () => {
     expect(redirectTargetReached).toBe(false);
   });
 });
+
+const previewAuth = {
+  ...auth,
+  owner: 'democratizedspace',
+  repo: 'dspace-preview',
+  tag: `v3.3-${revision}`,
+  revision,
+  previewConfigStorage: true,
+};
+const storage = 'https://pkg-containers.githubusercontent.com';
+
+function previewConfigFixture(
+  fault = '',
+  location = `${storage}/fixture?signature=not-a-secret`
+) {
+  const { responses, expected } = imageFixture();
+  let configWire: Response | undefined;
+  let configDeadline: AbortSignal | null | undefined;
+  let storageRequests = 0;
+  const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+    const parsed = new URL(url);
+    if (parsed.origin === storage) {
+      storageRequests += 1;
+      expect(init.redirect).toBe('error');
+      expect(init.credentials).toBe('omit');
+      expect(init.referrerPolicy).toBe('no-referrer');
+      expect([...new Headers(init.headers)]).toEqual([]);
+      expect(init.signal).toBeDefined();
+      expect(init.signal).toBe(configDeadline);
+      if (fault === 'second-redirect')
+        return new Response(null, {
+          status: 307,
+          headers: {
+            location: 'https://example.invalid/another?secret=fixture',
+          },
+        });
+      if (fault === 'oversized-header')
+        return new Response('x', {
+          headers: { 'content-length': String(1024 * 1024 + 1) },
+        });
+      if (fault === 'oversized-stream')
+        return new Response('x'.repeat(1024 * 1024 + 1));
+      if (fault === 'altered-config') return new Response('{}');
+      if (fault === 'failed-storage')
+        return new Response('secret fixture error body', { status: 403 });
+      return configWire!;
+    }
+    expect(parsed.origin).toBe('https://ghcr.io');
+    if (isToken(url)) {
+      expect(init.redirect).toBe('error');
+      return tokenResponse();
+    }
+    const path = decodeURIComponent(parsed.pathname).replace(
+      '/v2/democratizedspace/dspace-preview',
+      ''
+    );
+    expect(new Headers(init.headers).get('authorization')).toBe(
+      `Bearer ${fixtureBearer}`
+    );
+    if (path.startsWith('/blobs/')) {
+      expect(init.redirect).toBe('manual');
+      configDeadline = init.signal;
+      configWire = responses.get(path)!();
+      if (fault === 'direct') return configWire;
+      return new Response(null, { status: 307, headers: { location } });
+    }
+    expect(init.redirect).toBe('error');
+    return responses.get(
+      path === `/manifests/${previewAuth.tag}` ? `/manifests/${auth.tag}` : path
+    )!();
+  });
+  return { expected, fetchImpl, storageRequests: () => storageRequests };
+}
+
+describe('exact preview config signed storage redirect', () => {
+  it.each(['redirected', 'direct'])(
+    'verifies both digest-bound configs via %s reads',
+    async (fault) => {
+      const fixture = previewConfigFixture(fault);
+      await expect(
+        inspectImage({ ...previewAuth, fetchImpl: fixture.fetchImpl })
+      ).resolves.toEqual(fixture.expected);
+      expect(fixture.storageRequests()).toBe(fault === 'direct' ? 0 : 2);
+    }
+  );
+
+  it.each(['recover', 'exhaust'])(
+    'real redirected config-body stalls %s within the original read deadline',
+    async (scenario) => {
+      const { responses, expected } = imageFixture();
+      let tokenRequests = 0;
+      let configRequests = 0;
+      let storageRequests = 0;
+      let abortedBodies = 0;
+      await useLoopback(
+        async (req, res) => {
+          const url = new URL(req.url!, 'http://127.0.0.1');
+          const path = decodeURIComponent(url.pathname).replace(
+            '/v2/democratizedspace/dspace-preview',
+            ''
+          );
+          if (path === '/token') {
+            tokenRequests += 1;
+            res.end(fixtureTokenJson);
+            return;
+          }
+          if (path === '/storage-config') {
+            storageRequests += 1;
+            expect(req.headers.authorization).toBeUndefined();
+            expect(req.headers.cookie).toBeUndefined();
+            const config = responses.get(
+              `/blobs/${url.searchParams.get('digest')}`
+            )!();
+            const wire = await config.text();
+            res.setHeader('content-length', Buffer.byteLength(wire));
+            if (scenario === 'exhaust' || storageRequests === 1) {
+              res.once('close', () => {
+                if (!res.writableEnded) abortedBodies += 1;
+              });
+              res.write(wire.slice(0, 2));
+              return;
+            }
+            res.end(wire);
+            return;
+          }
+          if (path.startsWith('/blobs/')) {
+            configRequests += 1;
+            const params = new URLSearchParams({
+              digest: path.slice(7),
+              signature: 'fixture-signature',
+            });
+            res
+              .writeHead(307, {
+                location: `${storage}/storage-config?${params}`,
+              })
+              .end();
+            return;
+          }
+          const response = responses.get(
+            path === `/manifests/${previewAuth.tag}`
+              ? `/manifests/${auth.tag}`
+              : path
+          )!();
+          res.setHeader(
+            'docker-content-digest',
+            response.headers.get('docker-content-digest')!
+          );
+          res.end(await response.text());
+        },
+        async (fetchImpl) => {
+          const result = inspectImage({
+            ...previewAuth,
+            fetchImpl,
+            timeoutMs: 300,
+          });
+          if (scenario === 'recover')
+            await expect(result).resolves.toEqual(expected);
+          else
+            await expect(result).rejects.toMatchObject({
+              code: 'timeout',
+              message:
+                'GHCR verification blob: request deadline exceeded; exhausted 4 attempts',
+            });
+          // Socket close follows the rejected fetch on a later event-loop turn.
+          await vi.waitFor(
+            () => expect(abortedBodies).toBe(scenario === 'recover' ? 1 : 4),
+            { timeout: 2000 }
+          );
+        }
+      );
+      expect(tokenRequests).toBe(1);
+      const expectedAttempts = scenario === 'recover' ? 3 : 4;
+      expect(configRequests).toBe(expectedAttempts);
+      expect(storageRequests).toBe(expectedAttempts);
+      expect(abortedBodies).toBe(scenario === 'recover' ? 1 : 4);
+    },
+    // Exhaustion intentionally uses all 7s of production backoff plus four read deadlines.
+    20_000
+  );
+
+  it.each([
+    'http://pkg-containers.githubusercontent.com/fixture?signature=fixture',
+    'https://pkg-containers.githubusercontent.com.evil.invalid/fixture?signature=fixture',
+    'https://pkg-containers.githubusercontent.com:9443/fixture?signature=fixture',
+    'https://user@pkg-containers.githubusercontent.com/fixture?signature=fixture',
+    'https://pkg-containers.githubusercontent.com/fixture#signature=fixture',
+    '/relative?signature=fixture',
+    'https://ghcr.io/fixture?signature=fixture',
+  ])(
+    'rejects unapproved storage target without following it',
+    async (location) => {
+      const fixture = previewConfigFixture('', location);
+      await expect(
+        inspectImage({ ...previewAuth, fetchImpl: fixture.fetchImpl })
+      ).rejects.toMatchObject({
+        code: 'network',
+        message: 'GHCR verification blob has an unapproved storage redirect',
+      });
+      expect(fixture.storageRequests()).toBe(0);
+    }
+  );
+
+  it.each([
+    ['second-redirect', 'indeterminate'],
+    ['oversized-header', 'malformed'],
+    ['oversized-stream', 'malformed'],
+    ['altered-config', 'digest-mismatch'],
+    ['failed-storage', 'auth'],
+  ])(
+    'rejects %s without leaking a destination or response body',
+    async (fault, code) => {
+      const fixture = previewConfigFixture(fault);
+      await expect(
+        inspectImage({ ...previewAuth, fetchImpl: fixture.fetchImpl })
+      ).rejects.toSatisfy((error: Error) => {
+        expect(error).toMatchObject({ code });
+        expect(error.message).not.toMatch(
+          /signature|fixture|example.invalid|secret|fictional/
+        );
+        return true;
+      });
+      expect(fixture.storageRequests()).toBe(1);
+    }
+  );
+
+  it.each([
+    { owner: 'other' },
+    { repo: 'dspace' },
+    { tag: 'main-1234567' },
+    { boundedReads: false },
+  ])(
+    'refuses redirect opt-in outside exact preview coordinate',
+    async (override) => {
+      const fixture = previewConfigFixture();
+      await expect(
+        inspectImage({
+          ...previewAuth,
+          ...override,
+          fetchImpl: fixture.fetchImpl,
+        })
+      ).rejects.toMatchObject({ code: 'invalid-input' });
+      expect(fixture.fetchImpl).not.toHaveBeenCalled();
+    }
+  );
+});

@@ -94,6 +94,7 @@ async function main() {
     tag: 'v3.3-' + env.SHA,
     revision: env.SHA,
     boundedReads: true,
+    previewConfigStorage: true,
     username: env.GHCR_GUARD_USERNAME,
     password: env.GHCR_GUARD_PASSWORD, // scan-secrets: ignore (workflow secret reference)
   });
