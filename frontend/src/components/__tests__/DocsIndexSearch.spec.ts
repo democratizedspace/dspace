@@ -294,4 +294,31 @@ describe('DocsIndex search operators', () => {
         expect(snippet?.getAttribute('title')).toContain(longToken);
         expect(snippet?.textContent).toContain('docssearchsnippettokenwithoutbreakpoints');
     });
+
+    it('matches quoted phrases in order and requires every other keyword', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockImplementation(() =>
+                createFetchResponse({
+                    'quest-guidelines': 'A 3D printed rocket engine for testing.',
+                    'quest-schema': 'A 3D printed rocket with an electric engine.',
+                })
+            )
+        );
+        const { container } = render(DocsIndex, { props: { sections: SECTIONS_FIXTURE } });
+        const searchBox = screen.getByRole('searchbox', { name: /search docs/i });
+        await fireEvent.input(searchBox, { target: { value: '"rocket engine" 3D printed' } });
+        expect(
+            await screen.findByRole('link', { name: 'Quest Development Guidelines' })
+        ).not.toBeNull();
+        expect(screen.queryByRole('link', { name: 'Quest Schema Requirements' })).toBeNull();
+
+        await fireEvent.input(searchBox, { target: { value: '"rocket engine" has:link' } });
+        expect(container.querySelector('.doc-snippet strong')?.textContent).toBe('rocket engine');
+
+        await fireEvent.input(searchBox, { target: { value: '"rocket engine" 3D ceramic' } });
+        expect(screen.queryByRole('link', { name: 'Quest Development Guidelines' })).toBeNull();
+        await fireEvent.input(searchBox, { target: { value: 'rocket engine 3D printed' } });
+        expect(screen.getByRole('link', { name: 'Quest Schema Requirements' })).not.toBeNull();
+    });
 });

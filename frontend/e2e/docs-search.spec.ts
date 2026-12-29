@@ -126,4 +126,23 @@ test.describe('Docs search', () => {
             );
         }
     });
+
+    test('keeps quoted words together when combined with keywords', async ({ page }) => {
+        await page.goto('/docs');
+        await page.waitForLoadState('networkidle');
+        await waitForHydration(page);
+
+        const searchInput = page.getByRole('searchbox', { name: /search docs/i });
+        const solar = page.getByRole('link', { name: 'Solar power', exact: true });
+        await searchInput.fill('"wind turbines"');
+        await expect(solar.locator('..').locator('.doc-snippet strong')).toHaveText(
+            'Wind turbines'
+        );
+        await searchInput.fill('"wind turbines" nighttime');
+        await expect(solar).toBeVisible();
+        await searchInput.fill('"turbines wind" nighttime');
+        await expect(solar).toHaveCount(0);
+        await searchInput.fill('turbines wind nighttime');
+        await expect(solar).toBeVisible();
+    });
 });

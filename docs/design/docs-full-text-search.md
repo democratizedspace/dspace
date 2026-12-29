@@ -11,8 +11,8 @@ filters.
 ## UX specification
 
 - **Search scope**: default queries match doc titles and body text.
-- **Operators**: queries containing a `has:` predicate keep the existing feature filter behavior and
-  do not show body-text snippets.
+- **Operators**: queries containing only `has:` predicates filter features without showing snippets.
+  Mixed queries still show snippets for matching body text.
 - **Snippets**:
   - Show a single snippet line under each matched doc link when the query has keywords.
   - Snippet shows the first matching keyword (deterministic) with up to two words before and after
@@ -24,10 +24,11 @@ filters.
 
 ### Tokenization
 
-- Parse the query by splitting on whitespace.
+- Keep double-quoted phrases together and split the rest on whitespace. Treat an unfinished
+  phrase as separate words while typing.
 - Ignore empty tokens.
 - Normalize to lowercase.
-- Separate `has:` operators from keywords.
+- Separate unquoted `has:` operators from keywords.
 - Sort keywords alphabetically for deterministic selection.
 
 ### Matching
@@ -37,8 +38,9 @@ filters.
    - **Body text**: markdown stripped to plain text.
    - **Features**: existing `has:` feature detection.
 2. For a given query:
-   - Match doc if **all keywords** appear in any of the searchable values (title, keywords, body
-     text).
+   - Match a doc if **all keywords and phrases** appear in the searchable values (title, keywords,
+     body text). Each phrase must occur in one value as a contiguous string, ignoring case and
+     normalizing whitespace.
    - Match doc only if all `has:` operators exist in the doc’s feature list.
 
 ### Snippet extraction
@@ -51,7 +53,8 @@ filters.
   like `turbine.` remains visible.
 - Find the first occurrence of that keyword (left-to-right) in the filtered word tokens.
 - Extract up to two word tokens before and after the matched word.
-- Render with `<strong>` around the matched word.
+- For a phrase, match contiguous text before stripping separator tokens. Preserve the original
+  spelling and punctuation and put one `<strong>` around the whole match.
 
 ### Markdown to plain text
 

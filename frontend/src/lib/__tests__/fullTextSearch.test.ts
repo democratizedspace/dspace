@@ -31,9 +31,43 @@ describe('parseDocsQuery', () => {
         expect(parsed.operators).toEqual(['link']);
         expect(parsed.keywords).toEqual(['turbine']);
     });
+
+    it('keeps double-quoted phrases together alongside keywords and feature filters', () => {
+        const parsed = parseDocsQuery('  "Rocket   Engine" 3D printed "rocket engine" has:link  ');
+
+        expect(parsed.keywords).toEqual(['3d', 'printed', 'rocket engine']);
+        expect(parsed.operators).toEqual(['link']);
+    });
+
+    it('treats quoted operators as text and ignores empty quotes', () => {
+        const parsed = parseDocsQuery('"has:image" "" "solar power" "wind turbine"');
+
+        expect(parsed.keywords).toEqual(['has:image', 'solar power', 'wind turbine']);
+        expect(parsed.operators).toEqual([]);
+    });
+
+    it('keeps searching while a closing quote is being typed', () => {
+        expect(parseDocsQuery('printed "rocket engine').keywords).toEqual([
+            'engine',
+            'printed',
+            'rocket',
+        ]);
+    });
 });
 
 describe('extractSnippet', () => {
+    it('highlights a contiguous phrase and keeps two words on each side', () => {
+        expect(
+            extractSnippet('See the new Rocket Engine, ready for flight.', 'rocket engine')
+        ).toEqual({
+            before: ['the', 'new'],
+            match: 'Rocket Engine,',
+            after: ['ready', 'for'],
+        });
+        expect(extractSnippet('Rocket motor and engine.', 'rocket engine')).toBeNull();
+        expect(extractSnippet('Rocket | engine', 'rocket engine')).toBeNull();
+    });
+
     it('returns up to two words around the first match', () => {
         const snippet = extractSnippet('Wind turbines are also available', 'turbine');
 
@@ -88,6 +122,13 @@ describe('extractSnippet', () => {
 });
 
 describe('findDocSnippet', () => {
+    it('escapes the matched phrase as a single highlighted span', () => {
+        const doc = { title: 'Build', bodyText: 'Try wind & solar today' };
+        expect(findDocSnippet(doc, ['wind & solar'])?.snippetHtml).toBe(
+            'Try <strong>wind &amp; solar</strong> today'
+        );
+    });
+
     it('selects the first alphabetical keyword with a match', () => {
         const doc = {
             title: 'Solar Power',
