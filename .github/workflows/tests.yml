@@ -208,7 +208,7 @@ jobs:
 
       - name: Run Playwright tests (${{ matrix.shard }})
         working-directory: frontend
-        run: npx playwright test --shard=${{ matrix.shard }} --reporter=dot
+        run: npx playwright test --shard=${{ matrix.shard }} --reporter=${{ github.base_ref == 'v3.3' && 'list' || 'dot' }}
 
       - name: Run OpenAI deployment-default Playwright contracts
         if: matrix.shard == '1/2'

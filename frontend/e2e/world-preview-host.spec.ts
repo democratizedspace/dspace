@@ -176,6 +176,8 @@ test('built SSR quest has independent text fallback and locked quest starts no W
     });
     await navigateWithRetry(page, '/quests/energy/solar');
     const compact = page.getByRole('region', { name: 'World projection for Set up a solar panel' });
+    await expect(compact.getByRole('heading', { level: 4, name: '3D item preview' })).toBeVisible();
+    await expect(page.locator('h3')).toHaveCount(1);
     await compact.scrollIntoViewIfNeeded();
     await expect(compact.locator('[data-world-status]')).toHaveAttribute(
         'data-world-status',

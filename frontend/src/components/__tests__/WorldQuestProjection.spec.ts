@@ -82,6 +82,11 @@ describe('WorldQuestProjection canonical cross-tab refresh lifecycle', () => {
             { mode: string; signal: AbortSignal; scene: { questId: string } },
         ];
         expect(element).toBe(container.querySelector('[data-world-host="quest-preview"]'));
+        expect(container.querySelector('h3')).toBeNull();
+        expect(container.querySelector('h4')?.textContent).toBe('3D item preview');
+        expect(container.querySelector('section')?.getAttribute('aria-label')).toBe(
+            'World projection for ' + quest.title
+        );
         expect(Object.keys(adapter)).toEqual(['subscribe']);
         expect(options.scene).toEqual({ questId: quest.id });
         const received = vi.fn();
@@ -97,6 +102,19 @@ describe('WorldQuestProjection canonical cross-tab refresh lifecycle', () => {
         unmount();
         expect(options.signal.aborted).toBe(true);
         expect(dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps an independent quest heading in the full immersive preview', async () => {
+        const { container, unmount } = render(WorldQuestProjection, {
+            props: { quest, mode: 'immersive-preview' },
+        });
+        await waitFor(() => expect(mountWorld).toHaveBeenCalledTimes(1));
+        expect(container.querySelector('h3')?.textContent).toBe(quest.title);
+        expect(container.querySelector('h4')).toBeNull();
+        expect(container.querySelector('section')?.getAttribute('aria-label')).toBe(
+            'World projection for ' + quest.title
+        );
+        unmount();
     });
 
     it('disposes on pagehide and rehydrates from current state on a persisted pageshow', async () => {

@@ -108,7 +108,11 @@
 </script>
 
 <section aria-label={'World projection for ' + quest.title} data-hydrated={snapshot !== null}>
-    <h3>{quest.title}</h3>
+    {#if mode === 'quest-preview'}
+        <h4>3D item preview</h4>
+    {:else}
+        <h3>{quest.title}</h3>
+    {/if}
     {#if snapshot}
         <p data-world-status={snapshot.status}>Quest: {snapshot.status}</p>
         {#if snapshot.dialogueStepId}
