@@ -112,7 +112,7 @@ This section is the citeable route catalog and anchors the canonical routes unde
 ### Core pages
 
 - / - Homepage (index.astro)
-- /play - Experimental v3.3 World read-only integration preview (not playable)
+- /play - Experimental v3.3 World read-only homestead spectator preview (no gameplay commands)
 - /404 - 404 error page
 - /settings - User settings, including Chat provider selection
 - /stats - User statistics

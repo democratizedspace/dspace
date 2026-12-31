@@ -10,12 +10,11 @@ import { WORLD_SOURCE } from '../utils/world/previewHost.mjs';
 <Page title="World integration preview">
     <section class="page-section">
         <p>
-            Experimental v3.3 host integration. This is a read-only progress projection, not the
-            playable World yet. No physical placement or gameplay commands are available here.
+            Experimental v3.3 host integration. Explore the homestead as a read-only spectator; text quests remain the game authority. No physical placement or gameplay commands are available here.
         </p>
         <p>World source v{WORLD_SOURCE.version} ({WORLD_SOURCE.revision.slice(0, 7)}).</p>
         <p><a href="/quests">Continue playing text-based quests.</a></p>
-        <WorldQuestProjection quest={welcome} client:load />
+        <WorldQuestProjection quest={welcome} mode="immersive-preview" client:load />
         <WorldQuestProjection quest={solar} client:load />
         <WorldQuestProjection quest={controller} client:load />
     </section>

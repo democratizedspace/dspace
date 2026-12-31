@@ -7,59 +7,82 @@ until the release owner decides the exact version. Bring forward subsequent appr
 base-game fixes deliberately and rerun compatibility tests.
 
 The target design is
-[World's embeddable integration](https://github.com/democratizedspace/world/blob/0299afcda02ed2d53edb3789d1fae8b654aa0480/docs/design/embeddable-world-integration.md).
-World is currently a private package with route-global inspection/exploration entrypoints.
-The future consumable package must expose a lifecycle-bound renderer and ship exact GLBs
-and manifests rather than editable Blender assets. No npm or package publication is implied.
+[World's embeddable integration](https://github.com/democratizedspace/world/blob/ca8e61b0a88eee466e24beca63e0d1f18b715023/docs/design/embeddable-world-integration.md).
+The v0.15.0 upstream renderer package is private, but its reviewed source is public.
+The integration uses the exact packed runtime, not an npm registry publication or private
+Site embed. No new gameplay authority is introduced.
 
-## First contract
+## Read-only renderer slice
 
-The experimental /play route is only a read-only readiness surface. DSPACE's Svelte store
-is authoritative for the current local save: inventory currently contains aggregate counts
-by catalog ID, not physical-instance IDs. The projection never invents or materializes
-items, and accepts no commands. It sends only the selected supported quest's visible
-status, validated dialogue step and known owned catalog counts. Locked quests suppress
-details; each mount independently subscribes, receives an immutable full initial snapshot
-and later snapshots, and disposes its subscription and browser refresh listeners. A mounted
-preview reconciles cross-tab storage events and focus through the existing guarded
-canonical game-state mirror helper (never combines partial receipts). Revision numbers are
-local to the mount, not persistent save revisions. A reset/import from the store reprojects all values.
-SSR and older browsers retain text content; no renderer or WebGL dependency is loaded.
+The experimental `/play` route mounts an immersive homestead spectator and retains three
+text projections. The real text quest pages for `welcome/howtodoquests`, `energy/solar` and
+`energy/charge-controller-setup` mount passive orthographic examples of authorized owned
+items. Both use the same initialized canonical Svelte store, not a second save or renderer
+state. SSR renders independent text, including a truthful waiting state before hydration.
 
-The source compatibility script reads the exact World v0.7.1 Git checkout, actual exported
-catalog, manifest mapping, and GLB header/length/SHA-256. It checks each mapped item against
-the actual DSPACE catalog and three canonical quest JSON definitions without copying the
-asset files or depending on a floating npm branch. Run:
+The client constructs a synchronous read-only `subscribe` adapter within the Svelte island;
+no functions or live saves cross Astro's serialized props. The renderer receives only the
+selected quest's visible status, validated dialogue step, known owned catalog counts, and
+explicit unresolved placement. Locked quests suppress all counts and asset work. The welcome
+spectator can view the enclosed homestead, but no canonical door or ocean-reveal permission
+exists in this slice, so the host always supplies closed doors and concealed ocean. Movement,
+camera and settings are presentation only; the adapter has no command or persistence method.
+
+Each mount has an opaque ephemeral session and monotonically increasing local revisions.
+Import, reset, rollback, credential-epoch change and accepted cross-tab mirror replacement
+rotate the session; the latter is deliberately conservative because a mirror can represent a
+replacement. A long-lived selection is renewed before the package’s bounded retired-session
+limit. Never infer placement, ownership, or narrative grants from visuals. The existing
+mirror reconciliation guard rejects partial receipts. Disposal aborts pending work, releases
+World and unsubscribes the independent text overlay and refresh listeners. Native route
+pagehide disposes the renderer; a persisted pageshow reinitializes from the current store.
+
+## Exact package provenance
+
+The dependency is pinned to World commit `ca8e61b0a88eee466e24beca63e0d1f18b715023`, tree
+`9108b9beed5421a0dd365f02c12ae409eb8a01d5`, qualified by World #34 and natural main CI.
+A clean local `npm pack --ignore-scripts` from that source produced a deterministic 724607-byte
+artifact with 48 regular files (15 self-contained GLBs and no editable Blender sources).
+The reviewed archive's exact SHA-256, integrity and per-member byte hashes are preserved in
+`frontend/vendor/world-0.15.0-provenance.json`. The local archive is a reference artifact,
+not a binary committed to DSPACE or published to a registry.
+
+The ordinary pnpm Git dependency uses the full immutable commit, resolving to the exact
+GitHub source tarball URL in the lockfile. A separate installed-package check matched all 48
+members to the reviewed local pack, with no extra files. Before every frontend production
+build and the production dependency container stage, `verify-world-installed.mjs` requires
+the exact member set, sizes and SHA-256 values and fails on any addition, omission, symlink,
+or alteration. Thus the source transport cannot silently broaden the distributed runtime or
+replace qualified assets, and no new Git LFS, credentials, registry publication, or tool
+permissions are needed. Update the source pin, provenance and lockfile together in a later
+explicitly reviewed integration increment.
 
 ```sh
-node --test tests/worldPreviewHost.test.mjs
+node --test tests/worldPreviewHost.test.mjs tests/worldPackagePin.test.mjs
 node scripts/verify-world-integration.mjs ../world-exact
+node frontend/scripts/verify-world-installed.mjs
 ```
 
-The integration workflow checks the pinned external source with read-only credentials policy
-and no LFS hydration. Existing PR validation is extended to v3.3; branch image publication,
-semantic release and Helm publication triggers remain unchanged.
+The existing v3.3 integration workflow checks the pinned checkout with read-only credentials
+policy and no LFS hydration; it compares every packed member to the exact source and canonical
+catalog mappings. The ordinary E2E group exercises the actual served Astro production build,
+not a standalone custom ESM fixture. Browser checks must demonstrate real canvas activation,
+metadata resolution, truthful locked/no-asset fallback and same-store text ownership. A source
+or pack pass does not establish deployment or a completed playable game.
 
 ## Subsequent increments
 
-1. Extract a native World container-mount API and qualify a packed private artifact from
-   exact source. Test asset URL resolution, multiple mounts, unmount, no global input
-   interception and disabled/lost WebGL. Replace the temporary textual /play readiness
-   view with that package, using the same host seam. Do not copy standalone DOM scripts
-   or embed the private ChatGPT site as a substitute for a package.
-2. Add persistent per-instance/placement identity in DSPACE, with an explicitly reviewed
-   migration from aggregate inventory. Use canonical process and quest operations;
-   specify atomic/idempotent command receipts, concurrency and save/reset boundaries
-   before enabling gameplay mutations. Standalone World synthetic proof is not this host.
-3. Mount independently in selected text quest pages as passive orthographic displays,
-   with authorized visibility and non-WebGL fallback. Verify two-way text/immersive
-   behavior and no duplicate grants, process executions or physical placements.
-4. Evaluate separately approved preview isolation: current owner-private ChatGPT Site
-   remains a walkthrough of merged World, and a separate Sugarkube subdomain can later
-   exercise DSPACE branch artifacts using isolated state, origin and credentials. No
-   hostname/DNS, deployment, registry publication, service account or access change is
-   part of this PR. Keep existing staging/prod release and soak unchanged.
+1. Add persistent per-instance/placement identity in DSPACE, with an explicitly reviewed
+   migration from aggregate inventory. Use canonical process and quest operations; specify
+   atomic/idempotent command receipts, concurrency and save/reset boundaries before enabling
+   gameplay mutations. Standalone World synthetic proof is not this host.
+2. Verify two-way text/immersive commands and no duplicate grants, process executions or
+   physical placements once the separately authorized command capability exists. Preserve
+   compact passive text controls and accessible non-WebGL fallback.
+3. Evaluate separately approved preview isolation. No hostname/DNS, deployment, registry
+   publication, service account or access changes are part of this slice. Keep existing
+   staging/prod release and soak unchanged.
 
-Required before claiming integration: actual compatible packed install and two-way canonical
-host journey, browser lifecycle/keyboard/touch/gamepad/accessibility/performance,
+Required before claiming full playable integration: actual compatible packed install and
+host browser lifecycle/input/accessibility/performance, two-way canonical quest progression,
 persistence/placement parity, and an approved isolated deployment.

@@ -22,6 +22,33 @@ if (git('status', '--porcelain', '--untracked-files=no'))
   throw new Error('World tracked source differs from pin');
 const read = (file) =>
   JSON.parse(readFileSync(join(worldCheckout, file), 'utf8'));
+const provenance = JSON.parse(
+  readFileSync('frontend/vendor/world-0.15.0-provenance.json', 'utf8')
+);
+if (
+  provenance.sourceCommit !== WORLD_SOURCE.revision ||
+  git('rev-parse', 'HEAD^{tree}') !== provenance.sourceTree
+)
+  throw new Error('World package source tree mismatch');
+for (const { path, bytes, sha256 } of provenance.members) {
+  if (
+    !/^[a-zA-Z0-9._/-]+$/.test(path) ||
+    path.startsWith('/') ||
+    path.split('/').includes('..')
+  )
+    throw new Error('Invalid packed member path');
+  const payload = readFileSync(join(worldCheckout, path));
+  if (
+    payload.length !== bytes ||
+    createHash('sha256').update(payload).digest('hex') !== sha256
+  )
+    throw new Error('Packed member source mismatch: ' + path);
+}
+console.log(
+  'Verified ' +
+    provenance.members.length +
+    ' packed members against exact source'
+);
 const pkg = read('package.json');
 if (
   pkg.name !== '@democratizedspace/world' ||

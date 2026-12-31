@@ -132,6 +132,9 @@ importers:
       '@astrojs/node':
         specifier: 11.1.9
         version: 11.1.9(astro@7.4.4(@astrojs/markdown-remark@7.3.5)(@types/node@22.20.5)(esbuild@0.25.8)(yaml@2.9.1))
+      '@democratizedspace/world':
+        specifier: git+https://github.com/democratizedspace/world.git#ca8e61b0a88eee466e24beca63e0d1f18b715023
+        version: https://codeload.github.com/democratizedspace/world/tar.gz/ca8e61b0a88eee466e24beca63e0d1f18b715023
       '@dspace/feature-flags':
         specifier: file:../packages/feature-flags
         version: link:../packages/feature-flags
@@ -1397,6 +1400,11 @@ packages:
   '@csstools/css-tokenizer@3.0.4':
     resolution: {integrity: sha512-Vd/9EVDiu6PPJt9yAh6roZP6El1xHrdvIVGjyBsHR0RYwNHgL7FJPyIIW4fANJNG6FtyZfvlRPpFI4ZM/lubvw==}
     engines: {node: '>=18'}
+
+  '@democratizedspace/world@https://codeload.github.com/democratizedspace/world/tar.gz/ca8e61b0a88eee466e24beca63e0d1f18b715023':
+    resolution: {tarball: https://codeload.github.com/democratizedspace/world/tar.gz/ca8e61b0a88eee466e24beca63e0d1f18b715023}
+    version: 0.15.0
+    engines: {node: '>=24.24.0 <25'}
 
   '@emnapi/core@1.11.1':
     resolution: {integrity: sha512-RSvbQmHzdKzNsLYa/wHrbc3KN4sYLKAdPZxqiM2HATqv/SBk2/ENSHpvXGaLOMcsAyz0poEGqkmmKYG3OWiJEQ==}
@@ -5533,6 +5541,9 @@ packages:
   stackback@0.0.2:
     resolution: {integrity: sha512-1XMJE5fQo1jGH6Y/7ebnwPOBEkIEnT4QF32d5R1+VXdXveM0IBMJt8zfaxX1P3QhVwrYe+576+jkANtSS2mBbw==}
 
+  stats.js@0.17.0:
+    resolution: {integrity: sha512-hNKz8phvYLPEcRkeG1rsGmV5ChMjKDAWU7/OJJdDErPBNChQXxCo3WZurGpnWc6gZhAzEPFad1aVgyOANH1sMw==}
+
   statuses@2.0.2:
     resolution: {integrity: sha512-DvEy55V3DB7uknRo+4iOGT5fP1slR8wQohVdknigZPMpMstaKJQWhwiYBACJE3Ul2pTnATihhBYnRhZQHGBiRw==}
     engines: {node: '>= 0.8'}
@@ -5696,6 +5707,9 @@ packages:
   text-encoding@0.7.0:
     resolution: {integrity: sha512-oJQ3f1hrOnbRLOcwKz0Liq2IcrvDeZRHXhd9RgLrsT+DjWY/nty1Hi7v3dtkaEYbPYe0mUoOfzRrMwfXXwgPUA==}
     deprecated: no longer maintained
+
+  three@0.180.0:
+    resolution: {integrity: sha512-o+qycAMZrh+TsE01GqWUxUIKR1AL0S8pq7zDkYOQw8GqfX8b8VoCKYUoHbhiX5j+7hr8XsuHDVU6+gkQJQKg9w==}
 
   tiny-inflate@1.0.3:
     resolution: {integrity: sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw==}
@@ -7629,6 +7643,11 @@ snapshots:
       '@csstools/css-tokenizer': 3.0.4
 
   '@csstools/css-tokenizer@3.0.4': {}
+
+  '@democratizedspace/world@https://codeload.github.com/democratizedspace/world/tar.gz/ca8e61b0a88eee466e24beca63e0d1f18b715023':
+    dependencies:
+      stats.js: 0.17.0
+      three: 0.180.0
 
   '@emnapi/core@1.11.1':
     dependencies:
@@ -12683,6 +12702,8 @@ snapshots:
 
   stackback@0.0.2: {}
 
+  stats.js@0.17.0: {}
+
   statuses@2.0.2: {}
 
   std-env@3.9.0: {}
@@ -12891,6 +12912,8 @@ snapshots:
       minimatch: 9.0.5
 
   text-encoding@0.7.0: {}
+
+  three@0.180.0: {}
 
   tiny-inflate@1.0.3: {}
 

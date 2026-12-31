@@ -35,6 +35,11 @@ const ownedSnapshots = new WeakMap();
 const snapshotClearGenerations = new WeakMap();
 const snapshotGameplayBases = new WeakMap();
 let clearGeneration = 0;
+// Read-only presentation epoch. A canonical replacement invalidates a World
+// preview lifetime; this value is never persisted or sent to the renderer.
+let worldProjectionGeneration = 0;
+export const getWorldProjectionEpoch = () =>
+    `${worldProjectionGeneration}:${knownEpochs.github.epoch}:${clearGeneration}`;
 let credentialNotices;
 import { LEGACY_QUEST_ID_ALIASES } from '../questIdAliases.js';
 
@@ -1134,6 +1139,8 @@ export const syncGameStateFromLocalIfStale = (expectedChecksum = '') => {
     durableChecksum = persisted._meta.checksum;
     knownEpochs = mirroredAuthority;
     gameState = validateGameState(applyCredentialAuthority(persisted, knownEpochs));
+    // The mirror may represent a reset/import on another tab; revoke conservatively.
+    worldProjectionGeneration++;
     state.set(gameState);
     lsWrite(META_STORE, { ...buildLightweightSnapshot(gameState), credentialEpochs: knownEpochs });
     writeChecksumMarker(gameState?.[META_KEY]?.checksum ?? '');
@@ -1231,6 +1238,7 @@ export const importGameStateString = async (input) => {
             durableChecksum = next._meta.checksum;
             useLocalStorage = true;
             recovery = null;
+            worldProjectionGeneration++;
             state.set(gameState);
             return {
                 status: 'best-effort',
@@ -1279,6 +1287,7 @@ export const importGameStateString = async (input) => {
             durableChecksum = receipt.state?._meta?.checksum ?? null;
             gameState = receipt.state;
             knownEpochs = credentialAuthority(receipt.meta);
+            worldProjectionGeneration++;
             state.set(gameState);
             if (custom) {
                 try {
@@ -1340,6 +1349,7 @@ export async function recoverImportGameState() {
             }
         });
     }
+    worldProjectionGeneration++;
     const result = await saveGameState(snapshot.before.game);
     if (recovery === snapshot) recovery = null;
     return result;
@@ -1361,6 +1371,7 @@ export const resetGameState = async () => {
             durableChecksum = receipt.state?._meta?.checksum ?? null;
             gameState = receipt.state;
             knownEpochs = credentialAuthority(receipt.meta);
+            worldProjectionGeneration++;
             state.set(gameState);
             try {
                 mirrorManagedGame(receipt);
@@ -1385,6 +1396,7 @@ export const rollbackGameState = async () => {
     }
     const backup = snapshot.backup ?? lsRead(BACKUP_STORE);
     if (!backup) return;
+    worldProjectionGeneration++;
     return saveGameState(applyCredentialAuthority(backup, credentialAuthority(snapshot.meta)));
 };
 

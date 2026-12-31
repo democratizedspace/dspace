@@ -3,24 +3,33 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import quest from '../../pages/quests/json/welcome/howtodoquests.json';
 import WorldQuestProjection from '../svelte/world/WorldQuestProjection.svelte';
 
-const { refresh, stateSubscribe, stateUnsubscribe, readyRef } = vi.hoisted(() => {
-    const stateUnsubscribe = vi.fn();
-    const stateSubscribe = vi.fn((listener) => {
-        listener({ quests: {}, inventory: {} });
-        return stateUnsubscribe;
-    });
-    return {
-        refresh: vi.fn(),
-        stateSubscribe,
-        stateUnsubscribe,
-        readyRef: { promise: Promise.resolve() as Promise<void> },
-    };
-});
+const { refresh, stateSubscribe, stateUnsubscribe, readyRef, mountWorld, dispose } = vi.hoisted(
+    () => {
+        const stateUnsubscribe = vi.fn();
+        const stateSubscribe = vi.fn((listener) => {
+            listener({ quests: {}, inventory: {} });
+            return stateUnsubscribe;
+        });
+        const dispose = vi.fn();
+        const mountWorld = vi.fn(() => ({ dispose, ready: Promise.resolve('active') }));
+        return {
+            mountWorld,
+            dispose,
+            refresh: vi.fn(),
+            stateSubscribe,
+            stateUnsubscribe,
+            readyRef: { promise: Promise.resolve() as Promise<void> },
+        };
+    }
+);
+
+vi.mock('@democratizedspace/world', () => ({ mountWorld }));
 
 vi.mock('../../utils/gameState/common.js', () => ({
     get ready() {
         return readyRef.promise;
     },
+    getWorldProjectionEpoch: () => '0',
     state: { subscribe: stateSubscribe },
     syncGameStateFromLocalIfStale: refresh,
 }));
@@ -55,6 +64,58 @@ describe('WorldQuestProjection canonical cross-tab refresh lifecycle', () => {
         window.dispatchEvent(new StorageEvent('storage', { key: 'gameStateLite' }));
         window.dispatchEvent(new Event('focus'));
         expect(refresh).toHaveBeenCalledTimes(6);
+    });
+
+    it('constructs the renderer adapter inside the client and tears down its lifetime', async () => {
+        const { container, unmount } = render(WorldQuestProjection, {
+            props: { quest, mode: 'quest-preview' },
+        });
+        await waitFor(() => expect(mountWorld).toHaveBeenCalledTimes(1));
+        const [element, adapter, options] = mountWorld.mock.calls[0] as unknown as [
+            HTMLElement,
+            {
+                subscribe: (
+                    fn: (value: unknown) => void,
+                    selection: { questId: string }
+                ) => () => void;
+            },
+            { mode: string; signal: AbortSignal; scene: { questId: string } },
+        ];
+        expect(element).toBe(container.querySelector('[data-world-host="quest-preview"]'));
+        expect(Object.keys(adapter)).toEqual(['subscribe']);
+        expect(options.scene).toEqual({ questId: quest.id });
+        const received = vi.fn();
+        const stop = adapter.subscribe(received, options.scene);
+        expect(received).toHaveBeenCalledTimes(1);
+        expect(received.mock.calls[0][0]).toMatchObject({
+            questId: quest.id,
+            revision: 1,
+            status: 'available',
+            items: [],
+        });
+        stop();
+        unmount();
+        expect(options.signal.aborted).toBe(true);
+        expect(dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it('disposes on pagehide and rehydrates from current state on a persisted pageshow', async () => {
+        const { container, unmount } = render(WorldQuestProjection, {
+            props: { quest, mode: 'quest-preview' },
+        });
+        await waitFor(() => expect(mountWorld).toHaveBeenCalledTimes(1));
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        expect(dispose).toHaveBeenCalledTimes(1);
+        expect(stateUnsubscribe).toHaveBeenCalledTimes(1);
+        await waitFor(() =>
+            expect(container.querySelector('[data-hydrated="false"]')).not.toBeNull()
+        );
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        await waitFor(() => expect(mountWorld).toHaveBeenCalledTimes(2));
+        expect(stateSubscribe).toHaveBeenCalledTimes(2);
+        unmount();
+        expect(dispose).toHaveBeenCalledTimes(2);
+        expect(stateUnsubscribe).toHaveBeenCalledTimes(2);
     });
 
     it('does not install listeners or subscribe when unmounted before readiness', async () => {
