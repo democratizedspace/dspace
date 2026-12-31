@@ -30,9 +30,14 @@
         if (mounted) syncGameStateFromLocalIfStale();
     }
 
+    function refreshWhenVisible() {
+        if (document.visibilityState === 'visible') refreshFromCanonicalMirror();
+    }
+
     onMount(() => {
         mounted = true;
         let lifetime;
+        let refreshInterval;
 
         function deactivate() {
             lifetime?.abort();
@@ -40,6 +45,9 @@
             viewport = undefined;
             window.removeEventListener('storage', refreshFromCanonicalMirror);
             window.removeEventListener('focus', refreshFromCanonicalMirror);
+            document.removeEventListener('visibilitychange', refreshWhenVisible);
+            clearInterval(refreshInterval);
+            refreshInterval = undefined;
             unsubscribe?.();
             unsubscribe = undefined;
             snapshot = null;
@@ -55,7 +63,12 @@
                     if (!mounted || active.signal.aborted) return;
                     window.addEventListener('storage', refreshFromCanonicalMirror);
                     window.addEventListener('focus', refreshFromCanonicalMirror);
+                    document.addEventListener('visibilitychange', refreshWhenVisible);
                     refreshFromCanonicalMirror();
+                    // A final storage notification can be missed while a canonical local
+                    // write is pending or mirror keys disagree. Use the same guarded 3s
+                    // reconciliation cadence as QuestChat, without reading/writing raw saves.
+                    refreshInterval = setInterval(refreshFromCanonicalMirror, 3000);
                     unsubscribe = subscribeWorldQuest({
                         source: state,
                         quest,

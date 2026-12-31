@@ -1,4 +1,5 @@
 import { render, waitFor } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import quest from '../../pages/quests/json/welcome/howtodoquests.json';
 import solarQuest from '../../pages/quests/json/energy/solar.json';
@@ -276,6 +277,65 @@ describe('WorldQuestProjection canonical cross-tab refresh lifecycle', () => {
             )
         );
         unmount();
+    });
+
+    it('rechecks the guarded mirror after a lost final storage notification and stops on pagehide', async () => {
+        vi.useFakeTimers();
+        const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        const { container, unmount } = render(WorldQuestProjection, { props: { quest } });
+        let finalRefreshCount = 0;
+        try {
+            await vi.advanceTimersByTimeAsync(0);
+            expect(stateSubscribe).toHaveBeenCalledTimes(1);
+            expect(refresh).toHaveBeenCalledTimes(1);
+            expect(container.querySelector('[data-world-status]')?.textContent).toBe(
+                'Quest: available'
+            );
+            // A guarded canonical refresh may reject the last event while the mirror
+            // keys disagree or a local transaction is still pending.
+            refresh.mockReturnValue(false);
+            window.dispatchEvent(new StorageEvent('storage', { key: 'gameStateChecksum' }));
+            expect(refresh).toHaveBeenCalledTimes(2);
+            const canonicalListener = stateSubscribe.mock.calls[0][0];
+            refresh.mockImplementationOnce(() => {
+                canonicalListener({ quests: { [quest.id]: { finished: true } }, inventory: {} });
+                return true;
+            });
+            // No new storage events or focus; only the existing canonical helper
+            // can reconcile the next coherent mirror on the periodic recheck.
+            await vi.advanceTimersByTimeAsync(2999);
+            expect(refresh).toHaveBeenCalledTimes(2);
+            await vi.advanceTimersByTimeAsync(1);
+            await tick();
+            expect(refresh).toHaveBeenCalledTimes(3);
+            expect(container.querySelector('[data-world-status]')?.textContent).toBe(
+                'Quest: completed'
+            );
+            visibility.mockReturnValue('hidden');
+            document.dispatchEvent(new Event('visibilitychange'));
+            expect(refresh).toHaveBeenCalledTimes(3);
+            visibility.mockReturnValue('visible');
+            document.dispatchEvent(new Event('visibilitychange'));
+            expect(refresh).toHaveBeenCalledTimes(4);
+            window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+            await vi.advanceTimersByTimeAsync(9000);
+            document.dispatchEvent(new Event('visibilitychange'));
+            expect(refresh).toHaveBeenCalledTimes(4);
+            window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+            await vi.advanceTimersByTimeAsync(0);
+            expect(refresh).toHaveBeenCalledTimes(5);
+            await vi.advanceTimersByTimeAsync(3000);
+            expect(refresh).toHaveBeenCalledTimes(6);
+        } finally {
+            unmount();
+            await vi.advanceTimersByTimeAsync(9000);
+            document.dispatchEvent(new Event('visibilitychange'));
+            finalRefreshCount = refresh.mock.calls.length;
+            visibility.mockRestore();
+            vi.useRealTimers();
+            refresh.mockReset();
+        }
+        expect(finalRefreshCount).toBe(6);
     });
 
     it('does not install listeners or subscribe when unmounted before readiness', async () => {
