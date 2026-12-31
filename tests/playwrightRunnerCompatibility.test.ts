@@ -18,7 +18,7 @@ const aggregateCommands = [
   'node scripts/link-check.mjs',
 ];
 const shardCommand =
-  'npx playwright test --shard=${{ matrix.shard }} --reporter=dot';
+  "npx playwright test --shard=${{ matrix.shard }} --reporter=${{ github.base_ref == 'v3.3' && 'list' || 'dot' }}";
 const indexedDbCommand =
   'npx playwright test e2e/indexeddb-availability.spec.ts --project=chromium --reporter=dot';
 const browserInstallCommand =
@@ -192,6 +192,16 @@ describe('required aggregate and browser launch gates', () => {
       ).toThrow();
     }
   );
+
+  it('requires named v3.3 browser receipts without altering ordinary shard selection', () => {
+    const workflow = readWorkflow('tests.yml');
+    const launch = workflow.jobs.e2e.steps.find(
+      (step) => step.run === shardCommand
+    );
+    launch.run =
+      'npx playwright test --shard=${{ matrix.shard }} --reporter=dot';
+    expect(() => assertLaunchGate(workflow, 'e2e', [shardCommand])).toThrow();
+  });
 
   it.each([' --project=chromium', ' --grep=smoke', ' --list'])(
     'rejects altering full-shard selection%s',

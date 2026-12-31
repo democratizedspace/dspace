@@ -61,7 +61,7 @@ External links in the More menu:
 
 - Save portability: `/gamesaves`, `/cloudsync`, `/contentbackup`
 - Progress visibility: `/stats`, `/achievements`, `/titles`, `/leaderboard`
-- Experimental v3.3 World integration: `/play` projects read-only quest progress; not yet playable.
+- Experimental v3.3 World integration: `/play` mounts a read-only homestead spectator and quest progress; supported text quests have passive item previews.
 - Configuration/tools: `/settings`, `/toolbox`
 - Debug: `/debug`
 

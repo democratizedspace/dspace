@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
+  createWorldHostAdapter,
   projectWorldQuest,
   subscribeWorldQuest,
   WORLD_QUEST_IDS,
@@ -129,4 +130,122 @@ test('reject prototype-sourced, nonfinite and zero item values; never invent pla
     welcome
   );
   assert.equal(snapshot.dialogueStepId, null);
+});
+
+test('client adapter delivers synchronous immutable snapshots and rotates opaque sessions', () => {
+  const store = source({ quests: {}, inventory: {} });
+  let epoch = 0;
+  let session = 0;
+  const snapshots = [];
+  const adapter = createWorldHostAdapter({
+    source: store,
+    quest: welcome,
+    mode: 'quest-preview',
+    readEpoch: () => epoch,
+    createSessionId: () => `opaque-${++session}`,
+  });
+  assert.deepEqual(Object.keys(adapter), ['subscribe']);
+  assert.throws(
+    () => adapter.subscribe(() => {}, { questId: solar.id }),
+    /not authorized/
+  );
+  const stop = adapter.subscribe((value) => snapshots.push(value), {
+    questId: welcome.id,
+  });
+  assert.equal(snapshots.length, 1);
+  assert.equal(snapshots[0].sessionId, 'opaque-1');
+  assert.equal(snapshots[0].revision, 1);
+  assert.equal(snapshots[0].scene, undefined);
+  store.emit({
+    quests: {},
+    inventory: { [smartPlug]: 1 },
+    github: { token: 'private' },
+  });
+  assert.equal(snapshots[1].revision, 2);
+  assert.equal(snapshots[1].items[0].itemId, smartPlug);
+  assert.doesNotMatch(JSON.stringify(snapshots), /private|token/);
+  epoch++;
+  store.emit({ quests: {}, inventory: {} });
+  assert.equal(snapshots[2].sessionId, 'opaque-2');
+  assert.equal(snapshots[2].revision, 1);
+  assert.deepEqual(snapshots[2].items, []);
+  stop();
+  stop();
+  store.emit({ quests: {}, inventory: { [smartPlug]: 2 } });
+  assert.equal(snapshots.length, 3);
+  assert.equal(store.size(), 0);
+});
+
+test('immersive scene is explicitly read-only and restricted to welcome, independent of rewards', () => {
+  const store = source({ quests: {}, inventory: {} });
+  const config = {
+    source: store,
+    mode: 'immersive-preview',
+    readEpoch: () => 0,
+    createSessionId: () => 'opaque',
+  };
+  assert.throws(
+    () => createWorldHostAdapter({ ...config, quest: solar }),
+    /welcome homestead/
+  );
+  const snapshots = [];
+  const adapter = createWorldHostAdapter({ ...config, quest: welcome });
+  const unsubscribe = adapter.subscribe((x) => snapshots.push(x), {
+    questId: welcome.id,
+  });
+  assert.deepEqual(snapshots[0].scene, {
+    homesteadAllowed: true,
+    revealOcean: false,
+    openDoors: [],
+  });
+  store.emit({
+    quests: { [welcome.id]: { finished: true } },
+    inventory: { [smartPlug]: 1 },
+    scene: { revealOcean: true, openDoors: ['fake'] },
+  });
+  assert.deepEqual(snapshots[1].scene, snapshots[0].scene);
+  unsubscribe();
+});
+
+test('host renews the selected projection before the upstream retired-session limit', () => {
+  const store = source({ quests: {}, inventory: {} });
+  let epoch = 0;
+  let nextSession = 0;
+  let renewals = 0;
+  const adapter = createWorldHostAdapter({
+    source: store,
+    quest: welcome,
+    mode: 'quest-preview',
+    readEpoch: () => epoch,
+    createSessionId: () => `opaque-${++nextSession}`,
+    onSessionLimit: () => renewals++,
+  });
+  const stop = adapter.subscribe(() => {}, { questId: welcome.id });
+  for (let i = 0; i < 30; i++) {
+    epoch++;
+    store.emit({ quests: {}, inventory: {} });
+  }
+  assert.equal(renewals, 0);
+  epoch++;
+  store.emit({ quests: {}, inventory: {} });
+  assert.equal(renewals, 1);
+  stop();
+});
+
+test('unavailable secure session identity fails before registering canonical subscription', () => {
+  const store = source({ quests: {}, inventory: {} });
+  const adapter = createWorldHostAdapter({
+    source: store,
+    quest: welcome,
+    mode: 'quest-preview',
+    readEpoch: () => 0,
+    createSessionId: () => {
+      throw new Error('secure RNG unavailable');
+    },
+  });
+  assert.throws(
+    () => adapter.subscribe(() => {}, { questId: welcome.id }),
+    /secure RNG/
+  );
+  assert.equal(store.size(), 0);
 });

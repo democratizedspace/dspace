@@ -94,7 +94,9 @@ COPY frontend/package.json frontend/
 COPY packages/cache-version/package.json packages/cache-version/
 COPY packages/feature-flags/package.json packages/feature-flags/
 COPY frontend/scripts frontend/scripts
+COPY frontend/vendor/world-0.15.0-provenance.json frontend/vendor/
 RUN --mount=type=cache,target=/root/.pnpm-store pnpm install --filter ./frontend... --frozen-lockfile --prod
+RUN node frontend/scripts/verify-world-installed.mjs
 
 FROM base AS runtime
 ARG DSPACE_VERSION=dev

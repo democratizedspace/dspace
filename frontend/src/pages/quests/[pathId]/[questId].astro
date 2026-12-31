@@ -1,6 +1,8 @@
 ---
 import Page from '../../../components/Page.astro';
 import QuestChat from '../svelte/QuestChat.svelte';
+import WorldQuestProjection from '../../../components/svelte/world/WorldQuestProjection.svelte';
+import { WORLD_QUEST_IDS } from '../../../utils/world/previewHost.mjs';
 
 let quests;
 let quest;
@@ -21,4 +23,7 @@ if (!quest) {
 
 <Page>
     <QuestChat quest={quest.default} client:load />
+    {WORLD_QUEST_IDS.includes(quest.default.id) && (
+        <WorldQuestProjection quest={quest.default} mode="quest-preview" client:load />
+    )}
 </Page>

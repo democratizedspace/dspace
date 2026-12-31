@@ -1,0 +1,257 @@
+{
+    "sourceRepository": "https://github.com/democratizedspace/world",
+    "sourceCommit": "ca8e61b0a88eee466e24beca63e0d1f18b715023",
+    "sourceTree": "9108b9beed5421a0dd365f02c12ae409eb8a01d5",
+    "name": "@democratizedspace/world",
+    "version": "0.15.0",
+    "packCommand": "npm pack --ignore-scripts (npm 11.21.3)",
+    "archive": "democratizedspace-world-0.15.0.tgz",
+    "bytes": 724607,
+    "sha256": "85a628273738a8ae5800b2b2062a24e9c0b72d257be4e5268ea1099522e8a040",
+    "integrity": "sha512-rcWL2I82u33dtDQPoLMPKsJdf1XW2PpTRulKL28Crxa6g5UYYbPh0NoqSm1Z6UjQGAQMU6sKeSLkUzaUZMwgUA==",
+    "members": [
+        {
+            "path": "LICENSE",
+            "bytes": 1070,
+            "sha256": "2f711074e98f1a418f94e5d2205dfe08c542d1791e339e72398e4e79e47ae71d"
+        },
+        {
+            "path": "README.md",
+            "bytes": 21881,
+            "sha256": "37a1e3beaf1678d369c60f25672b27cdcc940df79d7fd3edaa66b8f38cf1cf8b"
+        },
+        {
+            "path": "assets/manifests/battery-pack-200wh.json",
+            "bytes": 5628,
+            "sha256": "43e54dc0586634301b3932958d3b97597e6b8a5e7f2b79be5cb83e271cd90091"
+        },
+        {
+            "path": "assets/manifests/floating-homestead.json",
+            "bytes": 2074,
+            "sha256": "e8d865a93520fabd6ef932502ecee0a91ee829e71d85fdc7beeecb1764bf0443"
+        },
+        {
+            "path": "assets/manifests/fused-cable-kit.json",
+            "bytes": 4870,
+            "sha256": "f8c755e5c97b002a9dee3dd0ff4af1951b1c39a5ccd355c50f633b30b89214ec"
+        },
+        {
+            "path": "assets/manifests/homestead-layout.json",
+            "bytes": 7071,
+            "sha256": "5ba044e651615ed384041dd689059a3cccf6256bd1bfaddabba1e8e89c3d1a00"
+        },
+        {
+            "path": "assets/manifests/portable-solar-panel.json",
+            "bytes": 5732,
+            "sha256": "9356591d5e2296c1ea8a4dfd9339c461bb3bf82f14d6875a7b3f88ffab692507"
+        },
+        {
+            "path": "assets/manifests/small-solar-enclosure.json",
+            "bytes": 7663,
+            "sha256": "9ce524bb6dc668083a598fd0ee1a15f2a9b3808024662d26480eb6d0e842519a"
+        },
+        {
+            "path": "assets/manifests/smart-plug.json",
+            "bytes": 6893,
+            "sha256": "cbb4545792b5aad1a445531da916cf8f33df3f4a14a427b5155a1658adf34cb5"
+        },
+        {
+            "path": "assets/manifests/solar-charge-controller.json",
+            "bytes": 5763,
+            "sha256": "cfb7e7131b41ea4c8e0b006e2360483c7f1870df0cfc9183caac4ee8f2b5ef6d"
+        },
+        {
+            "path": "assets/manifests/wall-outlet.json",
+            "bytes": 4646,
+            "sha256": "57f8014c2cd968c19b8bbaa9b0ec6460cef8b6fa89fc74685faf61d2d361e7da"
+        },
+        {
+            "path": "assets/runtime/battery-pack-200wh-default.glb",
+            "bytes": 122156,
+            "sha256": "a3816cd17515ea09c925bfcbfe8b4a9119cdbd5343d5ac8fce2979ca5545adbb"
+        },
+        {
+            "path": "assets/runtime/floating_homestead.glb",
+            "bytes": 1284764,
+            "sha256": "24e7f5d57263051692a6b7aa815f2c7444287f046ef94d352e82d1b6932b4211"
+        },
+        {
+            "path": "assets/runtime/fused-cable-kit-default.glb",
+            "bytes": 188232,
+            "sha256": "eb4a3b714a040b27062f4631feb0d3a283ef321922a89b6a8ecff78725c92be1"
+        },
+        {
+            "path": "assets/runtime/homestead-common.glb",
+            "bytes": 331868,
+            "sha256": "f6c56d60511b1e941060594120f4514e1e1ee459e68fffafb4b6176e1988dff0"
+        },
+        {
+            "path": "assets/runtime/homestead-dock.glb",
+            "bytes": 243548,
+            "sha256": "b3c8d4f85561930b24845cbf6b4fc3dcc03d327d1fb51923032d14778656c82d"
+        },
+        {
+            "path": "assets/runtime/homestead-garage.glb",
+            "bytes": 287960,
+            "sha256": "e736b63abb47a27328051ebbc3dbb0fa2fb0819a98cec686b2e6ee69ae35fd12"
+        },
+        {
+            "path": "assets/runtime/homestead-garden.glb",
+            "bytes": 405708,
+            "sha256": "439800c9683de6c794e096ead51a7e32d97e786a654152d0d07f76c15d4e3286"
+        },
+        {
+            "path": "assets/runtime/homestead-maintenance.glb",
+            "bytes": 265396,
+            "sha256": "96ae492fed0d151482e0b2b82c748284c8195d274d75919845d9d3429282ab5b"
+        },
+        {
+            "path": "assets/runtime/portable-solar-panel-deployed.glb",
+            "bytes": 339496,
+            "sha256": "b868ce20e06f1552e4a574d90021df05acc2e136a1f341a548141f49e27927b1"
+        },
+        {
+            "path": "assets/runtime/small-solar-enclosure-closed.glb",
+            "bytes": 153684,
+            "sha256": "4d9557858def8cc396ea29d1b8b5083caa121c881a0add112a97b34a00fa65ab"
+        },
+        {
+            "path": "assets/runtime/small-solar-enclosure-open-empty.glb",
+            "bytes": 153736,
+            "sha256": "28a71e62c181ea7eb30181ff5d7ce60a6c2612d11f6681fe373ed20221864b47"
+        },
+        {
+            "path": "assets/runtime/smart-plug-loose.glb",
+            "bytes": 57508,
+            "sha256": "e4d060dfaae4c68417c7c20ff4122ef704e0eb729dcbd1ae03f72906c686e1a6"
+        },
+        {
+            "path": "assets/runtime/smart-plug-mounted.glb",
+            "bytes": 57396,
+            "sha256": "5492a7d0d1101876594b68a57e877b135131330172c751e677fac236d8d3db53"
+        },
+        {
+            "path": "assets/runtime/solar-charge-controller-default.glb",
+            "bytes": 152868,
+            "sha256": "c9f230ba0ca85b6ce0748a99481c55e7a9c9feb26dad20ed62af2724324bb74e"
+        },
+        {
+            "path": "assets/runtime/wall-outlet-default.glb",
+            "bytes": 59496,
+            "sha256": "f867f70f5d60f42a7594f10cbf0cae6691bb844b9ade7a3e57e7c9b59c139e73"
+        },
+        {
+            "path": "docs/licenses/stats.js.txt",
+            "bytes": 1082,
+            "sha256": "9d23ed2d037cc4b97860dc61dc3787ca2c1faac8b11402064a6fa90e91360adc"
+        },
+        {
+            "path": "package.json",
+            "bytes": 3567,
+            "sha256": "5384b36f8008758109d4500fe74b71383339de980283f6cd89ec1fc9ec2c438d"
+        },
+        {
+            "path": "web/crest-foam.mjs",
+            "bytes": 9232,
+            "sha256": "292b1e26e1d670d02347cc3195bb4373d93abfeb73fdb6899020bf7154ec13af"
+        },
+        {
+            "path": "web/door-motion.mjs",
+            "bytes": 6100,
+            "sha256": "b147907cc7b3833868c0433d82cc351b5d7ba68909b155f4c83b08a8c1086e69"
+        },
+        {
+            "path": "web/explore-layout.mjs",
+            "bytes": 7814,
+            "sha256": "77933190f6ce42db209e5bbd800b0d2c7bc52d2400a3647a51445ccf27705d7b"
+        },
+        {
+            "path": "web/explore-motion.mjs",
+            "bytes": 3987,
+            "sha256": "f54738864c97c702080f41ac31aaa78fe1a4dd27f012013a3dddafe19245bbef"
+        },
+        {
+            "path": "web/explore-runtime.mjs",
+            "bytes": 39598,
+            "sha256": "988886c102f29c07222a2b0f3dabc22fe42c06126d5339c72159445457c72eff"
+        },
+        {
+            "path": "web/explore-shell.mjs",
+            "bytes": 8563,
+            "sha256": "3cc15d3df7dee6b0791e966780552c3da2268dccdb3680bc53d30092aa7ad244"
+        },
+        {
+            "path": "web/grounded-jump.mjs",
+            "bytes": 6373,
+            "sha256": "3d227921f753922d270dbf647480e696a164a6f0cad62a28c62c93f65a6c61a1"
+        },
+        {
+            "path": "web/performance-overlay.mjs",
+            "bytes": 1349,
+            "sha256": "8220ddf482b1cdf8034baff3a6b7e2c648d6645f1438164bdddb54805ebd601a"
+        },
+        {
+            "path": "web/quest-preview.mjs",
+            "bytes": 3012,
+            "sha256": "4b003a690e0d7b18346c609796e3aacd1c91d315d7b168751a5a7447808e778f"
+        },
+        {
+            "path": "web/semver.mjs",
+            "bytes": 526,
+            "sha256": "7de56ac39c897add449f0a4d8a33bdb89158bc915a2194af05691fb30bba2bd3"
+        },
+        {
+            "path": "web/shell-presentation.mjs",
+            "bytes": 8273,
+            "sha256": "3ea8c5403f7f6e18766c0510e6e3f3928e99edee5ec2facbccb5beb94f8dbd3d"
+        },
+        {
+            "path": "web/starter-camera.mjs",
+            "bytes": 2110,
+            "sha256": "f96ae49875f998385222b0ba6bffd5e0bf8c71017e65007c08124192170e5d8f"
+        },
+        {
+            "path": "web/visual-ocean.mjs",
+            "bytes": 12863,
+            "sha256": "e1ba87a4484b32ca19098fdc98a3c61a0e0a964e9d72670638d726fcee93411b"
+        },
+        {
+            "path": "web/world-assets.mjs",
+            "bytes": 7653,
+            "sha256": "5b9057c6872ef62d98d317d6e8b286a996f951289fed7edf08ae64be8ba57f85"
+        },
+        {
+            "path": "web/world-embed-shell.mjs",
+            "bytes": 3193,
+            "sha256": "e554c86de60a13d5b9ba343312b84a8400b4aa24f0de8e25212eb1ad7f266e31"
+        },
+        {
+            "path": "web/world-embed.css",
+            "bytes": 3287,
+            "sha256": "f1ffe7156e3253baae5b5a57266455b593fa1aa596b4b0b6f8dd140c0bc376d6"
+        },
+        {
+            "path": "web/world-lifetime.mjs",
+            "bytes": 2285,
+            "sha256": "48b02ec15b901a61efeb36cb7b8028482d16ffb20bc7614c26278079a383a675"
+        },
+        {
+            "path": "web/world-package.d.ts",
+            "bytes": 1255,
+            "sha256": "d0be425bad993f07a0d17618dfbdc5ea5c29879f89db354d1c5e7c80d32c3ed7"
+        },
+        {
+            "path": "web/world-package.mjs",
+            "bytes": 5292,
+            "sha256": "f4aedc177d7519544ea244dc9af1c51198f072ce2cc7ea8fe6575fab2f0b2604"
+        },
+        {
+            "path": "web/world-projection.mjs",
+            "bytes": 4747,
+            "sha256": "cf2d00660b868ad01c51ce0a9e03847dcf1b1900879167417836897cd984265b"
+        }
+    ],
+    "dependencySpecifier": "git+https://github.com/democratizedspace/world.git#ca8e61b0a88eee466e24beca63e0d1f18b715023",
+    "lockedTransport": "https://codeload.github.com/democratizedspace/world/tar.gz/ca8e61b0a88eee466e24beca63e0d1f18b715023",
+    "archiveNote": "Reviewed local npm pack reference (not committed or published); installed members must exactly match this manifest."
+}

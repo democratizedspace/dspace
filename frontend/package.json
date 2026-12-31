@@ -4,7 +4,7 @@
     "type": "module",
     "description": "A free and open source web-based space exploration idle game",
     "scripts": {
-        "prebuild": "node scripts/build-processes.mjs",
+        "prebuild": "node scripts/verify-world-installed.mjs && node scripts/build-processes.mjs",
         "pretest": "node scripts/build-processes.mjs",
         "dev": "astro dev --host 0.0.0.0 --port=3002",
         "dev:safe": "concurrently \"npm run dev\" \"npm run fix-artifacts\"",
@@ -91,6 +91,7 @@
     "dependencies": {
         "@algolia/client-search": "^4.13.1",
         "@astrojs/node": "11.1.9",
+        "@democratizedspace/world": "git+https://github.com/democratizedspace/world.git#ca8e61b0a88eee466e24beca63e0d1f18b715023",
         "@dspace/feature-flags": "file:../packages/feature-flags",
         "@types/node": "22.20.5",
         "ajv": "^8.20.0",
